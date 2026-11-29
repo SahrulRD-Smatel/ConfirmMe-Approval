@@ -209,19 +209,40 @@ class Document extends Model
             } else {
                 $roleName = str_starts_with($entry, 'role:') ? substr($entry, 5) : $entry;
 
-                // Priority: active users in same department, fallback to all active users with role
-                $deptUsers = User::role($roleName)
-                    ->where('department', $this->department)
-                    ->where('is_active', true)
-                    ->get();
+                try {
+                    $allRoleNames = \Spatie\Permission\Models\Role::pluck('name')->toArray();
+                    $lowerRole = strtolower($roleName);
 
-                if ($deptUsers->isNotEmpty()) {
-                    $users = $users->merge($deptUsers);
-                } else {
-                    $allRoleUsers = User::role($roleName)
-                        ->where('is_active', true)
-                        ->get();
-                    $users = $users->merge($allRoleUsers);
+                    $targetRoles = array_values(array_filter($allRoleNames, function ($dbRole) use ($roleName, $lowerRole) {
+                        $dbLower = strtolower($dbRole);
+                        return $dbRole === $roleName 
+                            || $dbLower === $lowerRole 
+                            || str_replace(['_', '-'], ' ', $dbLower) === str_replace(['_', '-'], ' ', $lowerRole);
+                    }));
+
+                    if (empty($targetRoles)) {
+                        $targetRoles = array_values(array_filter($allRoleNames, function ($dbRole) use ($lowerRole) {
+                            return str_contains(strtolower($dbRole), $lowerRole);
+                        }));
+                    }
+
+                    if (!empty($targetRoles)) {
+                        $deptUsers = User::role($targetRoles)
+                            ->where('department', $this->department)
+                            ->where('is_active', true)
+                            ->get();
+
+                        if ($deptUsers->isNotEmpty()) {
+                            $users = $users->merge($deptUsers);
+                        } else {
+                            $allRoleUsers = User::role($targetRoles)
+                                ->where('is_active', true)
+                                ->get();
+                            $users = $users->merge($allRoleUsers);
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    \Log::warning("Error resolving notify users for role [{$roleName}]: " . $e->getMessage());
                 }
             }
         }

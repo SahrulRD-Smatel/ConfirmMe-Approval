@@ -78,12 +78,20 @@ class ApprovalWorkflowService
 
             $cleanRole = str_starts_with($role, 'role:') ? substr($role, 5) : $role;
 
-            // Skip approval steps at or below requester's role level
-            // Exception: functional roles (finance, hrd, purchasing, manager_hrga), all direktur/presiden roles, and dynamic hierarchy roles are never skipped
-            if (!in_array($cleanRole, $functionalRoles) && !in_array($role, $functionalRoles) && !str_contains($role, 'direktur') && !str_contains($role, 'presiden') && !str_starts_with($role, 'hierarchy:')) {
-                $stepLevel = $this->getRoleLevel($cleanRole);
-                if ($stepLevel > 0 && $stepLevel <= $requesterLevel) {
-                    continue;
+            // Skip approval steps for higher-level requesters ONLY
+            // Rules:
+            // 1. Specific user assignments (user:*) and dynamic hierarchy (hierarchy:*) are NEVER skipped
+            // 2. Functional roles (finance, hrd, purchasing, manager_hrga), all direktur/presiden roles are NEVER skipped
+            // 3. For staff-level requesters ($requesterLevel <= 1), NO steps are ever skipped!
+            // 4. For requesters above staff ($requesterLevel > 1), only generic hierarchy steps at or below requester's level are skipped
+            if (str_starts_with($role, 'user:') || str_starts_with($role, 'hierarchy:')) {
+                // Deliberate user/hierarchy assignment: never skip
+            } elseif ($requesterLevel > 1) {
+                if (!in_array($cleanRole, $functionalRoles) && !in_array($role, $functionalRoles) && !str_contains($role, 'direktur') && !str_contains($role, 'presiden')) {
+                    $stepLevel = $this->getRoleLevel($cleanRole);
+                    if ($stepLevel > 1 && $stepLevel <= $requesterLevel) {
+                        continue;
+                    }
                 }
             }
 
@@ -786,14 +794,32 @@ class ApprovalWorkflowService
         // 2. Try to find someone with the requested role IN THE SAME DEPARTMENT as the requester
         // This is crucial for roles like 'manager' or 'supervisor' to ensure it goes to the right division
         try {
-            // Determine candidate roles for the given role string
-            $targetRoles = [$role];
+            $allRoleNames = \Spatie\Permission\Models\Role::pluck('name')->toArray();
             $lowerRole = strtolower($role);
 
-            if ($lowerRole === 'supervisor' || $lowerRole === 'spv') {
-                $targetRoles = array_unique(array_merge([$role], $this->getMatchingRoles(['supervisor', 'spv'])));
+            // Match exact or normalized case match
+            $matchedRoles = array_values(array_filter($allRoleNames, function ($dbRole) use ($role, $lowerRole) {
+                $dbLower = strtolower($dbRole);
+                return $dbRole === $role 
+                    || $dbLower === $lowerRole 
+                    || str_replace(['_', '-'], ' ', $dbLower) === str_replace(['_', '-'], ' ', $lowerRole);
+            }));
+
+            if (!empty($matchedRoles)) {
+                $targetRoles = $matchedRoles;
+            } elseif ($lowerRole === 'supervisor' || $lowerRole === 'spv') {
+                $targetRoles = $this->getMatchingRoles(['supervisor', 'spv']);
             } elseif ($lowerRole === 'manager' || $lowerRole === 'mgr') {
-                $targetRoles = array_unique(array_merge([$role], $this->getMatchingRoles(['manager', 'mgr'])));
+                $targetRoles = $this->getMatchingRoles(['manager', 'mgr']);
+            } else {
+                $keywords = array_filter(explode('_', $lowerRole));
+                $fuzzy = $this->getMatchingRoles($keywords);
+                $targetRoles = !empty($fuzzy) ? $fuzzy : array_values(array_intersect([$role], $allRoleNames));
+            }
+
+            if (empty($targetRoles)) {
+                \Log::warning("Role [{$role}] not found in database or no users assigned");
+                return null;
             }
 
             $dept = $document->department ?: $document->user?->department;
@@ -885,6 +911,10 @@ class ApprovalWorkflowService
      */
     public function getRoleLevel(string $roleName): int
     {
+        if (str_starts_with($roleName, 'user:')) {
+            return 0;
+        }
+
         $hierarchy = $this->getRoleHierarchy();
         $clean = str_replace(['role:', 'hierarchy:'], '', $roleName);
 

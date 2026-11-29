@@ -406,6 +406,36 @@
                 </div>
             </x-ui.card>
 
+            {{-- Pihak Mengetahui / Tembusan --}}
+            @php
+                try {
+                    $notifyUsers = $document->getNotifyUsers();
+                } catch (\Throwable $e) {
+                    $notifyUsers = collect();
+                }
+            @endphp
+            @if($notifyUsers->isNotEmpty())
+                <x-ui.card>
+                    <h2 class="mb-4 text-base font-semibold tracking-tight text-gray-900 dark:text-white flex items-center gap-2">
+                        <x-icon name="eye" class="w-4 h-4 text-amber-500" />
+                        {{ __('Pihak Mengetahui (Tembusan)') }}
+                    </h2>
+                    <div class="space-y-2.5">
+                        @foreach($notifyUsers as $nu)
+                            <div class="flex items-center gap-3 p-2.5 bg-gray-50/80 dark:bg-gray-800/80 rounded-xl border border-gray-100 dark:border-gray-700/60">
+                                <div class="w-7 h-7 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 font-bold text-xs flex items-center justify-center shrink-0">
+                                    {{ strtoupper(substr($nu->name, 0, 1)) }}
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <p class="text-sm font-medium text-gray-900 dark:text-white truncate">{{ $nu->name }}</p>
+                                    <p class="text-xs text-gray-500 dark:text-gray-400 truncate">{{ format_acronyms($nu->position ?? $nu->department ?? __('Mengetahui')) }}</p>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </x-ui.card>
+            @endif
+
             <x-document.activity-log :document="$document" />
         </div>
     </div>

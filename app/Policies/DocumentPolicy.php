@@ -46,8 +46,8 @@ class DocumentPolicy
             return true;
         }
 
-        // 5. Pihak Mengetahui (Tembusan / Observers) listed in template - only accessible once document is legal/approved
-        if (in_array($document->status, ['approved', 'completed', 'paid']) && $document->getNotifyUsers()->contains('id', $user->id)) {
+        // 5. Pihak Mengetahui (Tembusan / Observers) listed in template - accessible during approval and after completion
+        if (!in_array($document->status, ['draft']) && $document->getNotifyUsers()->contains('id', $user->id)) {
             return true;
         }
 
@@ -119,15 +119,15 @@ class DocumentPolicy
             return false;
         }
 
-        // Check if user has edit permission or is admin
+        // Check if user has edit permission
         try {
-            if (!$user->can('edit-document') && !$user->hasRole('admin')) {
+            if (!$user->can('edit-document')) {
                 return false;
             }
         } catch (\Throwable $e) {}
 
-        // User must be owner, or have manage-documents, or be admin
-        if ((int) $user->id === (int) $document->user_id || $user->hasRole('admin') || $user->can('manage-documents')) {
+        // User must be owner, or have manage-documents
+        if ((int) $user->id === (int) $document->user_id || $user->can('manage-documents')) {
             return true;
         }
 
@@ -144,15 +144,15 @@ class DocumentPolicy
             return false;
         }
 
-        // Check if user has delete permission or is admin
+        // Check if user has delete permission
         try {
-            if (!$user->can('delete-document') && !$user->hasRole('admin')) {
+            if (!$user->can('delete-document')) {
                 return false;
             }
         } catch (\Throwable $e) {}
 
-        // Owner or admin/manage-documents can delete draft/rejected documents
-        return (int) $user->id === (int) $document->user_id || $user->hasRole('admin') || $user->can('manage-documents');
+        // Owner or manage-documents can delete draft/rejected documents
+        return (int) $user->id === (int) $document->user_id || $user->can('manage-documents');
     }
 
     /**
@@ -165,13 +165,13 @@ class DocumentPolicy
             return false;
         }
 
-        // Check if user has submit permission or is admin
-        if (!$user->can('submit-document') && !$user->hasRole('admin')) {
+        // Check if user has submit permission
+        if (!$user->can('submit-document')) {
             return false;
         }
 
-        // Only owner or admin can submit
-        return (int) $user->id === (int) $document->user_id || $user->hasRole('admin');
+        // Only owner can submit
+        return (int) $user->id === (int) $document->user_id;
     }
 
     /**
@@ -185,7 +185,7 @@ class DocumentPolicy
         }
 
         // Check if user has approve permission
-        if (!$user->can('approve-document') && !$user->hasRole('admin')) {
+        if (!$user->can('approve-document')) {
             Log::warning('DocumentPolicy::approve denied - missing approve-document permission', [
                 'user_id' => $user->id,
                 'user_roles' => $user->getRoleNames()->toArray(),
@@ -194,9 +194,9 @@ class DocumentPolicy
             return Response::deny("Akses ditolak: Anda tidak memiliki permission 'approve-document'. Role Anda: " . $user->getRoleNames()->implode(', '));
         }
 
-        // Only current approver or admin/user with override permission can approve
+        // Only current approver or user with override permission can approve
         if ((int) $user->id !== (int) $document->current_approver_id) {
-            if ($user->hasRole('admin') || $user->can('manage-users') || $user->can('view-all-documents')) {
+            if ($user->can('manage-users') || $user->can('view-all-documents')) {
                 return true;
             }
 
@@ -228,12 +228,12 @@ class DocumentPolicy
         }
 
         // Check if user has reject permission
-        if (!$user->can('reject-document') && !$user->hasRole('admin')) {
+        if (!$user->can('reject-document')) {
             return false;
         }
 
-        // Current approver or admin/user with override permission can reject
-        return (int) $user->id === (int) $document->current_approver_id || $user->hasRole('admin') || $user->can('manage-users') || $user->can('view-all-documents');
+        // Current approver or user with override permission can reject
+        return (int) $user->id === (int) $document->current_approver_id || $user->can('manage-users') || $user->can('view-all-documents');
     }
 
     /**
@@ -242,7 +242,7 @@ class DocumentPolicy
     public function print(User $user, Document $document): bool
     {
         // Check if user has print permission
-        if (!$user->can('print-document') && !$user->hasRole('admin')) {
+        if (!$user->can('print-document')) {
             return false;
         }
 
