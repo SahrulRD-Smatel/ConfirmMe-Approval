@@ -344,23 +344,55 @@ class ApprovalWorkflowService
     /**
      * Re-submit a document after revision.
      * Mengulang alur persetujuan (approval) dari awal (approver pertama)
-     * agar semua pihak mengetahui perubahan yang telah dilakukan.
+     * agar semua pihak mengetahui perubahan yang telah dilakukan tanpa menghapus antrean approver yang sudah ada.
      */
     public function resubmitAfterRevision(Document $document): void
     {
-        // 1. Hapus semua antrean approver yang lama (karena akan dibentuk ulang)
-        DocumentApproval::where('document_id', $document->id)->delete();
+        // 1. Ambil antrean approver yang sudah ada pada dokumen
+        $approvals = $document->approvals()->orderBy('approval_order')->get();
 
-        // 2. Reset catatan revisi pada dokumen
-        $document->update([
-            'revision_notes' => null,
-            'revision_requested_by' => null,
-            'revision_requested_at' => null,
-            // 'revision_count' tetap dibiarkan agar ketahuan sudah berapa kali direvisi
-        ]);
+        if ($approvals->isNotEmpty()) {
+            // Reset status semua langkah approval menjadi pending.
+            // Catatan/komentar revisi sengaja TIDAK dihapus agar semua approver mengetahui alasan revisi saat approve ulang.
+            $document->approvals()->update([
+                'status' => 'pending',
+                'action_at' => null,
+                'approved_amount' => null,
+                'ip_address' => null,
+                'user_agent' => null,
+            ]);
 
-        // 3. Bentuk ulang rantai workflow dari awal
-        $this->initializeWorkflow($document);
+            // Kembalikan ke approver pertama (urutan paling awal)
+            $firstApproval = $approvals->first();
+            $document->update([
+                'current_approver_id' => $firstApproval->approver_id,
+                'status' => $this->resolveStepStatus($firstApproval),
+            ]);
+
+            // Kirim notifikasi ke approver pertama
+            try {
+                $this->emailNotificationService->sendApprovalNotification($document, 'pending_approval');
+            } catch (\Throwable $e) {
+                \Log::warning("Could not send email notification: " . $e->getMessage());
+            }
+
+            try {
+                if ($firstApproval->approver) {
+                    $firstApproval->approver->notify(new DocumentNotification('next_step', $document, "Dokumen \"{$document->title}\" telah direvisi dan menunggu review Anda kembali."));
+                }
+            } catch (\Throwable $e) {
+                \Log::warning("Could not send in-app notification: " . $e->getMessage());
+            }
+
+            // Invalidate cache badge untuk semua approver
+            foreach ($approvals as $approval) {
+                Cache::forget("sidebar_badges_{$approval->approver_id}");
+            }
+        } else {
+            // Fallback: bentuk ulang jika belum ada antrean sama sekali
+            $this->initializeWorkflow($document);
+        }
+
         Cache::forget("sidebar_badges_{$document->user_id}");
     }
 
