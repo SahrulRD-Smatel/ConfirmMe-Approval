@@ -155,6 +155,8 @@ class RoleController extends Controller
             $role->syncPermissions($validated['permissions']);
         }
 
+        app()->make(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
         return redirect()->route('admin.roles.index')
             ->with('success', 'Role berhasil dibuat!');
     }
@@ -192,6 +194,8 @@ class RoleController extends Controller
         $role->update(['name' => $validated['name']]);
         $role->syncPermissions($validated['permissions'] ?? []);
 
+        app()->make(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
         return redirect()->route('admin.roles.index')
             ->with('success', 'Role berhasil diperbarui!');
     }
@@ -209,6 +213,8 @@ class RoleController extends Controller
         }
 
         $role->delete();
+
+        app()->make(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
 
         return redirect()->route('admin.roles.index')
             ->with('success', 'Role berhasil dihapus!');

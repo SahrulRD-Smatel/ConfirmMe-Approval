@@ -80,8 +80,8 @@ class ApprovalWorkflowService
 
             // Skip approval steps at or below requester's role level
             // Exception: functional roles (finance, hrd, purchasing, manager_hrga), all direktur/presiden roles, and dynamic hierarchy roles are never skipped
-            if (!in_array($cleanRole, $functionalRoles) && !in_array($role, $functionalRoles) && !str_contains($role, 'direktur') && !str_starts_with($role, 'hierarchy:')) {
-                $stepLevel = $hierarchy[$role] ?? $hierarchy[$cleanRole] ?? 0;
+            if (!in_array($cleanRole, $functionalRoles) && !in_array($role, $functionalRoles) && !str_contains($role, 'direktur') && !str_contains($role, 'presiden') && !str_starts_with($role, 'hierarchy:')) {
+                $stepLevel = $this->getRoleLevel($cleanRole);
                 if ($stepLevel > 0 && $stepLevel <= $requesterLevel) {
                     continue;
                 }
@@ -779,31 +779,68 @@ class ApprovalWorkflowService
         }
 
         // 1.5 Handle 'direktur' meta-role - dynamically map to division-specific director
-        if ($role === 'direktur') {
+        if ($role === 'direktur' || $role === 'director') {
             return $this->findDivisionDirector($document, $excludeIds);
         }
 
         // 2. Try to find someone with the requested role IN THE SAME DEPARTMENT as the requester
         // This is crucial for roles like 'manager' or 'supervisor' to ensure it goes to the right division
         try {
-            $approverInSameDept = User::role($role)
-                ->where('department', $document->department)
-                ->where('is_active', true)
-                ->whereNotIn('id', $allExcluded)
-                ->first();
+            // Determine candidate roles for the given role string
+            $targetRoles = [$role];
+            $lowerRole = strtolower($role);
 
-            if ($approverInSameDept) {
-                return $approverInSameDept;
+            if ($lowerRole === 'supervisor' || $lowerRole === 'spv') {
+                $targetRoles = array_unique(array_merge([$role], $this->getMatchingRoles(['supervisor', 'spv'])));
+            } elseif ($lowerRole === 'manager' || $lowerRole === 'mgr') {
+                $targetRoles = array_unique(array_merge([$role], $this->getMatchingRoles(['manager', 'mgr'])));
             }
 
-            // 3. Fallback: Find ANY active user with this role globally
-            // This handles cross-department roles (like 'direktur_hr', 'purchasing', 'hrd_coordinator')
-            $approver = User::role($role)
+            $dept = $document->department ?: $document->user?->department;
+            $deptCandidates = array_filter([$dept]);
+            $deptModel = null;
+            if ($dept) {
+                $deptModel = \App\Models\Department::allActive()->first(
+                    fn($d) => strcasecmp($d->name, $dept) === 0 || strcasecmp($d->code, $dept) === 0
+                );
+                if ($deptModel) {
+                    $deptCandidates = array_unique(array_filter([$dept, $deptModel->name, $deptModel->code]));
+                }
+            }
+
+            // A. Try to find someone in the same department
+            if (!empty($deptCandidates)) {
+                $approverInSameDept = User::role($targetRoles)
+                    ->whereIn('department', $deptCandidates)
+                    ->where('is_active', true)
+                    ->whereNotIn('id', $allExcluded)
+                    ->first();
+
+                if ($approverInSameDept) {
+                    return $approverInSameDept;
+                }
+
+                // If not found by department name, check if any target role name specifically mentions this department
+                $deptKeyword = strtolower($deptModel?->code ?? $dept);
+                $deptRoles = array_filter($targetRoles, fn($r) => str_contains(strtolower($r), $deptKeyword));
+                if (!empty($deptRoles)) {
+                    $approverByRoleDept = User::role($deptRoles)
+                        ->where('is_active', true)
+                        ->whereNotIn('id', $allExcluded)
+                        ->first();
+                    if ($approverByRoleDept) {
+                        return $approverByRoleDept;
+                    }
+                }
+            }
+
+            // B. Fallback: Find ANY active user with this role globally
+            $approver = User::role($targetRoles)
                 ->where('is_active', true)
                 ->whereNotIn('id', $allExcluded)
                 ->first();
 
-            // 4. Do not assign duplicate approver if already in excludeIds
+            // C. Do not assign duplicate approver if already in excludeIds
             if (!$approver && !empty($excludeIds)) {
                 return null;
             }
@@ -816,18 +853,76 @@ class ApprovalWorkflowService
     }
 
     /**
+     * Get all role names from database matching any of the given keywords.
+     * Cached temporarily to avoid repeated DB queries during workflow processing.
+     */
+    protected function getMatchingRoles(array|string $keywords): array
+    {
+        $keywords = array_map('strtolower', (array) $keywords);
+        $cacheKey = 'wf_matching_roles_' . implode('_', $keywords);
+
+        return Cache::remember($cacheKey, 60, function () use ($keywords) {
+            try {
+                $allRoles = \Spatie\Permission\Models\Role::pluck('name')->toArray();
+                return array_values(array_filter($allRoles, function ($roleName) use ($keywords) {
+                    $lower = strtolower($roleName);
+                    foreach ($keywords as $kw) {
+                        if (str_contains($lower, $kw)) {
+                            return true;
+                        }
+                    }
+                    return false;
+                }));
+            } catch (\Throwable $e) {
+                \Log::warning("Error querying matching roles for keywords [" . implode(',', $keywords) . "]: " . $e->getMessage());
+                return (array) $keywords;
+            }
+        });
+    }
+
+    /**
+     * Get the hierarchy level for a specific role name.
+     */
+    public function getRoleLevel(string $roleName): int
+    {
+        $hierarchy = $this->getRoleHierarchy();
+        $clean = str_replace(['role:', 'hierarchy:'], '', $roleName);
+
+        if (isset($hierarchy[$roleName])) {
+            return (int) $hierarchy[$roleName];
+        }
+        if (isset($hierarchy[$clean])) {
+            return (int) $hierarchy[$clean];
+        }
+
+        $lower = strtolower($clean);
+        if (str_contains($lower, 'presiden') || str_contains($lower, 'president')) {
+            return 5;
+        }
+        if (str_contains($lower, 'direktur') || str_contains($lower, 'director')) {
+            return 4;
+        }
+        if (str_contains($lower, 'manager') || str_contains($lower, 'mgr')) {
+            return 3;
+        }
+        if (str_contains($lower, 'supervisor') || str_contains($lower, 'spv') || str_contains($lower, 'coordinator') || str_contains($lower, 'koordinator')) {
+            return 2;
+        }
+
+        return 1;
+    }
+
+    /**
      * Get the hierarchy level of the document requester.
      * Returns the highest level among all roles the user has.
      */
     protected function getRequesterLevel(User $user): int
     {
         $maxLevel = 1; // default: staff level
-        $hierarchy = $this->getRoleHierarchy();
+        $userRoles = $user->roles->pluck('name')->toArray();
 
-        foreach ($hierarchy as $role => $level) {
-            if ($user->hasRole($role)) {
-                $maxLevel = max($maxLevel, $level);
-            }
+        foreach ($userRoles as $roleName) {
+            $maxLevel = max($maxLevel, $this->getRoleLevel($roleName));
         }
 
         return $maxLevel;
@@ -842,7 +937,7 @@ class ApprovalWorkflowService
         $allExcluded = array_merge([$requesterId], $excludeIds);
 
         // Get division from document's department
-        $division = $document->department;
+        $division = $document->department ?: $document->user?->department;
 
         // Get the director role from departments table (dynamic)
         $directorRole = \App\Models\Department::directorRoleFor($division);
@@ -858,11 +953,11 @@ class ApprovalWorkflowService
             }
         }
 
-        // Fallback: try to find any active director dynamically from roles table (excluding requester + assigned)
-        $allDirectorRoles = \Spatie\Permission\Models\Role::where('name', 'LIKE', 'direktur%')
-            ->where('name', '!=', 'direktur')
-            ->pluck('name')
-            ->toArray();
+        // Fallback: try to find any active director dynamically from roles table (excluding president)
+        $allDirectorRoles = array_values(array_filter(
+            $this->getMatchingRoles(['direktur', 'director']),
+            fn($r) => !str_contains(strtolower($r), 'presiden') && !str_contains(strtolower($r), 'president')
+        ));
 
         if (empty($allDirectorRoles)) {
             $allDirectorRoles = ['direktur_hr', 'direktur_finance', 'direktur_it', 'direktur_sales', 'direktur_operasional'];
@@ -894,27 +989,72 @@ class ApprovalWorkflowService
         $dept = $document->department ?: $requester->department;
         $requesterLevel = $this->getRequesterLevel($requester);
 
+        // Department matching candidates (name & code)
+        $deptCandidates = array_filter([$dept]);
+        $deptModel = null;
+        if ($dept) {
+            $deptModel = \App\Models\Department::allActive()->first(
+                fn($d) => strcasecmp($d->name, $dept) === 0 || strcasecmp($d->code, $dept) === 0
+            );
+            if ($deptModel) {
+                $deptCandidates = array_unique(array_filter([$dept, $deptModel->name, $deptModel->code]));
+            }
+        }
+
+        $supervisorRoles = $this->getMatchingRoles(['supervisor', 'spv']);
+        $managerRoles = $this->getMatchingRoles(['manager', 'mgr']);
+
         // 1. If requester is Staff or general level (level <= 1)
         if ($requesterLevel <= 1) {
-            if ($dept) {
-                // Priority A: Supervisor in the same department
-                $supervisor = User::role('supervisor')
-                    ->where('department', $dept)
-                    ->where('is_active', true)
-                    ->whereNotIn('id', $allExcluded)
-                    ->first();
-                if ($supervisor) {
-                    return $supervisor;
+            if (!empty($deptCandidates)) {
+                // Priority A1: Supervisor in the same department
+                if (!empty($supervisorRoles)) {
+                    $supervisor = User::role($supervisorRoles)
+                        ->whereIn('department', $deptCandidates)
+                        ->where('is_active', true)
+                        ->whereNotIn('id', $allExcluded)
+                        ->first();
+                    if ($supervisor) {
+                        return $supervisor;
+                    }
+
+                    // Priority A2: Supervisor whose role name contains department identifier
+                    $deptKeyword = strtolower($deptModel?->code ?? $dept);
+                    $deptSupervisorRoles = array_filter($supervisorRoles, fn($r) => str_contains(strtolower($r), $deptKeyword));
+                    if (!empty($deptSupervisorRoles)) {
+                        $supervisor = User::role($deptSupervisorRoles)
+                            ->where('is_active', true)
+                            ->whereNotIn('id', $allExcluded)
+                            ->first();
+                        if ($supervisor) {
+                            return $supervisor;
+                        }
+                    }
                 }
 
-                // Priority B: Manager in the same department
-                $manager = User::role(['manager', 'manager_hrga'])
-                    ->where('department', $dept)
-                    ->where('is_active', true)
-                    ->whereNotIn('id', $allExcluded)
-                    ->first();
-                if ($manager) {
-                    return $manager;
+                // Priority B1: Manager in the same department
+                if (!empty($managerRoles)) {
+                    $manager = User::role($managerRoles)
+                        ->whereIn('department', $deptCandidates)
+                        ->where('is_active', true)
+                        ->whereNotIn('id', $allExcluded)
+                        ->first();
+                    if ($manager) {
+                        return $manager;
+                    }
+
+                    // Priority B2: Manager whose role name contains department identifier
+                    $deptKeyword = strtolower($deptModel?->code ?? $dept);
+                    $deptManagerRoles = array_filter($managerRoles, fn($r) => str_contains(strtolower($r), $deptKeyword));
+                    if (!empty($deptManagerRoles)) {
+                        $manager = User::role($deptManagerRoles)
+                            ->where('is_active', true)
+                            ->whereNotIn('id', $allExcluded)
+                            ->first();
+                        if ($manager) {
+                            return $manager;
+                        }
+                    }
                 }
             }
 
@@ -925,26 +1065,42 @@ class ApprovalWorkflowService
             }
 
             // Priority D: Fallback to any supervisor or manager globally
-            $fallback = User::role(['supervisor', 'manager', 'manager_hrga'])
-                ->where('is_active', true)
-                ->whereNotIn('id', $allExcluded)
-                ->first();
-            if ($fallback) {
-                return $fallback;
+            $fallbackRoles = array_unique(array_merge($supervisorRoles, $managerRoles));
+            if (!empty($fallbackRoles)) {
+                $fallback = User::role($fallbackRoles)
+                    ->where('is_active', true)
+                    ->whereNotIn('id', $allExcluded)
+                    ->first();
+                if ($fallback) {
+                    return $fallback;
+                }
             }
         }
 
         // 2. If requester is Supervisor (level == 2)
         if ($requesterLevel == 2) {
-            if ($dept) {
-                // Priority A: Manager in the same department
-                $manager = User::role(['manager', 'manager_hrga'])
-                    ->where('department', $dept)
+            if (!empty($deptCandidates) && !empty($managerRoles)) {
+                // Priority A1: Manager in the same department
+                $manager = User::role($managerRoles)
+                    ->whereIn('department', $deptCandidates)
                     ->where('is_active', true)
                     ->whereNotIn('id', $allExcluded)
                     ->first();
                 if ($manager) {
                     return $manager;
+                }
+
+                // Priority A2: Manager whose role name contains department identifier
+                $deptKeyword = strtolower($deptModel?->code ?? $dept);
+                $deptManagerRoles = array_filter($managerRoles, fn($r) => str_contains(strtolower($r), $deptKeyword));
+                if (!empty($deptManagerRoles)) {
+                    $manager = User::role($deptManagerRoles)
+                        ->where('is_active', true)
+                        ->whereNotIn('id', $allExcluded)
+                        ->first();
+                    if ($manager) {
+                        return $manager;
+                    }
                 }
             }
 
@@ -955,12 +1111,14 @@ class ApprovalWorkflowService
             }
 
             // Priority C: Fallback to any manager globally
-            $fallback = User::role(['manager', 'manager_hrga'])
-                ->where('is_active', true)
-                ->whereNotIn('id', $allExcluded)
-                ->first();
-            if ($fallback) {
-                return $fallback;
+            if (!empty($managerRoles)) {
+                $fallback = User::role($managerRoles)
+                    ->where('is_active', true)
+                    ->whereNotIn('id', $allExcluded)
+                    ->first();
+                if ($fallback) {
+                    return $fallback;
+                }
             }
         }
 
@@ -1028,14 +1186,55 @@ class ApprovalWorkflowService
             return $this->statusMapping[$roleKey];
         }
 
-        // If it's a dynamic hierarchy role (e.g. atasan_langsung), determine status from approver's actual role
+        // Check if roleKey contains common role identifiers
+        $lowerRoleKey = strtolower($roleKey);
+        if (str_contains($lowerRoleKey, 'presiden') || str_contains($lowerRoleKey, 'president')) {
+            return 'presiden_review';
+        }
+        if (str_contains($lowerRoleKey, 'direktur') || str_contains($lowerRoleKey, 'director')) {
+            return 'director_review';
+        }
+        if (str_contains($lowerRoleKey, 'manager') || str_contains($lowerRoleKey, 'mgr')) {
+            return 'manager_review';
+        }
+        if (str_contains($lowerRoleKey, 'supervisor') || str_contains($lowerRoleKey, 'spv')) {
+            return 'supervisor_review';
+        }
+        if (str_contains($lowerRoleKey, 'finance') || str_contains($lowerRoleKey, 'keuangan')) {
+            return 'finance_review';
+        }
+        if (str_contains($lowerRoleKey, 'hrd') || str_contains($lowerRoleKey, 'hr')) {
+            return 'hrd_review';
+        }
+        if (str_contains($lowerRoleKey, 'purchasing')) {
+            return 'purchasing_review';
+        }
+
+        // If it's a dynamic hierarchy or user role (e.g. atasan_langsung, user:12), determine status from approver's actual role
         if ($approval->approver) {
-            $approverRoles = $approval->approver->roles->pluck('name')->toArray();
-            foreach (['presiden_direktur', 'direktur', 'manager', 'supervisor', 'hrd', 'finance'] as $r) {
-                if (in_array($r, $approverRoles) || ($r === 'direktur' && collect($approverRoles)->contains(fn($name) => str_contains($name, 'direktur')))) {
-                    if (isset($this->statusMapping[$r])) {
-                        return $this->statusMapping[$r];
-                    }
+            $approverRoles = $approval->approver->roles->pluck('name')->map(fn($n) => strtolower($n))->toArray();
+
+            foreach ($approverRoles as $roleName) {
+                if (str_contains($roleName, 'presiden') || str_contains($roleName, 'president')) {
+                    return 'presiden_review';
+                }
+                if (str_contains($roleName, 'direktur') || str_contains($roleName, 'director')) {
+                    return 'director_review';
+                }
+                if (str_contains($roleName, 'manager') || str_contains($roleName, 'mgr')) {
+                    return 'manager_review';
+                }
+                if (str_contains($roleName, 'supervisor') || str_contains($roleName, 'spv')) {
+                    return 'supervisor_review';
+                }
+                if (str_contains($roleName, 'finance') || str_contains($roleName, 'keuangan')) {
+                    return 'finance_review';
+                }
+                if (str_contains($roleName, 'hrd') || str_contains($roleName, 'hr')) {
+                    return 'hrd_review';
+                }
+                if (str_contains($roleName, 'purchasing')) {
+                    return 'purchasing_review';
                 }
             }
         }
