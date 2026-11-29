@@ -20,11 +20,11 @@
                         {{ __('Laporan & Statistik') }}
                     </a>
                 </div>
-                <span class="inline-flex items-center px-3 py-2 rounded-xl text-sm font-semibold bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200 shadow-sm border border-purple-200 dark:border-purple-800">
+                <span class="inline-flex items-center px-3 py-2 rounded-xl text-sm font-semibold bg-primary-50 text-primary-700 dark:bg-primary-950/40 dark:text-primary-300 shadow-sm border border-primary-200 dark:border-primary-800">
                     <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
                     </svg>
-                    {{ __('Presiden Direktur') }}
+                    {{ auth()->user()->position ?? (auth()->user()->getRoleNames()->first() ? role_label(auth()->user()->getRoleNames()->first()) : __('Eksekutif')) }}
                 </span>
             </div>
         </div>
@@ -197,7 +197,7 @@
             <x-ui.card :padding="false">
                 <div class="px-6 py-4 border-b border-gray-200/80 dark:border-gray-700/80 flex items-center justify-between">
                     <h3 class="text-lg font-semibold text-gray-900 dark:text-white">{{ __('Dokumen Menunggu Persetujuan Anda') }}</h3>
-                    <a href="{{ route('executive.approvals') }}" class="text-sm font-medium text-purple-600 hover:text-purple-800 dark:text-purple-400">
+                    <a href="{{ route('executive.approvals') }}" class="text-sm font-medium text-primary-600 hover:text-primary-800 dark:text-primary-400">
                         {{ __('Lihat Semua') }} →
                     </a>
                 </div>
@@ -270,7 +270,7 @@
                                     </span>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                    <a href="{{ route('executive.approvals.show', $document) }}" class="text-purple-600 hover:text-purple-900 dark:text-purple-400 dark:hover:text-purple-300">
+                                    <a href="{{ route('executive.approvals.show', $document) }}" class="text-primary-600 hover:text-primary-800 dark:text-primary-400">
                                         {{ __('Review') }} →
                                     </a>
                                 </td>
@@ -297,8 +297,8 @@
                         datasets: [{
                             label: '{{ __('Total Pengeluaran') }}',
                             data: {!! json_encode($monthlySpending->pluck('total')) !!},
-                            borderColor: 'rgb(147, 51, 234)',
-                            backgroundColor: 'rgba(147, 51, 234, 0.1)',
+                            borderColor: 'rgb(153, 27, 27)',
+                            backgroundColor: 'rgba(153, 27, 27, 0.08)',
                             tension: 0.3,
                             fill: true
                         }]
@@ -311,7 +311,16 @@
                             y: {
                                 ticks: {
                                     callback: function(value) {
-                                        return 'Rp ' + (value / 1000000).toFixed(0) + 'M';
+                                        if (value >= 1000000000) {
+                                            return 'Rp ' + (value / 1000000000).toLocaleString('id-ID', {maximumFractionDigits: 1}) + ' M';
+                                        }
+                                        if (value >= 1000000) {
+                                            return 'Rp ' + (value / 1000000).toLocaleString('id-ID', {maximumFractionDigits: 1}) + ' Jt';
+                                        }
+                                        if (value >= 1000) {
+                                            return 'Rp ' + (value / 1000).toLocaleString('id-ID', {maximumFractionDigits: 0}) + ' Rb';
+                                        }
+                                        return 'Rp ' + value.toLocaleString('id-ID');
                                     }
                                 }
                             }
@@ -332,11 +341,12 @@
                         datasets: [{
                             data: {!! json_encode($divisionData->pluck('total')) !!},
                             backgroundColor: [
-                                'rgb(147, 51, 234)',
-                                'rgb(59, 130, 246)',
+                                'rgb(153, 27, 27)',
+                                'rgb(37, 99, 235)',
                                 'rgb(16, 185, 129)',
-                                'rgb(249, 115, 22)',
-                                'rgb(236, 72, 153)'
+                                'rgb(217, 119, 6)',
+                                'rgb(75, 85, 99)',
+                                'rgb(14, 165, 233)'
                             ]
                         }]
                     },

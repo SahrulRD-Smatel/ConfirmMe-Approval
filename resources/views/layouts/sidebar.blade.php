@@ -65,7 +65,7 @@
                     {{ __('Approval Queue') }}
                     @if(($sidebarBadges['presdirPendingCount'] ?? 0) > 0)
                         <span
-                            class="ml-auto bg-purple-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">{{ $sidebarBadges['presdirPendingCount'] }}</span>
+                            class="ml-auto bg-primary-600 text-white text-xs font-bold px-2 py-0.5 rounded-full">{{ $sidebarBadges['presdirPendingCount'] }}</span>
                     @endif
                 </x-sidebar-link>
                 @if(feature_active('module_hris'))
