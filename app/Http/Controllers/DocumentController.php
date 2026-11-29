@@ -539,7 +539,7 @@ class DocumentController extends Controller
         // \Log::info('Current Approver ID: ' . $document->current_approver_id);
         // \Log::info('Auth ID: ' . auth()->id());
         
-        $canApprove = $document->status === 'pending' && $document->current_approver_id === auth()->id();
+        $canApprove = $document->isInApproval() && (int) $document->current_approver_id === (int) auth()->id();
         $isCreator = $document->user_id === auth()->id();
 
         // Check if current user has permission to override approvals (e.g. Admin)

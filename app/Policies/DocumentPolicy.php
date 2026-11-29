@@ -179,9 +179,9 @@ class DocumentPolicy
      */
     public function approve(User $user, Document $document): Response|bool
     {
-        // Document must be in pending status to be approved
-        if ($document->status !== 'pending') {
-            return Response::deny("Akses ditolak: Dokumen #{$document->id} saat ini berstatus '{$document->status}', tidak dapat disetujui lagi.");
+        // Document must be in an active approval review stage
+        if (!$document->isInApproval()) {
+            return Response::deny("Akses ditolak: Dokumen #{$document->id} saat ini berstatus '{$document->status}', tidak dalam proses persetujuan.");
         }
 
         // Check if user has approve permission
@@ -223,7 +223,7 @@ class DocumentPolicy
      */
     public function reject(User $user, Document $document): bool
     {
-        if ($document->status !== 'pending') {
+        if (!$document->isInApproval()) {
             return false;
         }
 
