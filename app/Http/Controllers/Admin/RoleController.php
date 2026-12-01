@@ -26,7 +26,7 @@ class RoleController extends Controller
 
             if (str_contains($perm, 'executive')) {
                 $groups[__('Eksekutif')][] = $data;
-            } elseif (str_contains($perm, 'document') || str_contains($perm, 'menu-archive') || str_contains($perm, 'menu-team-documents') || str_contains($perm, 'menu-bulk-approval')) {
+            } elseif (str_contains($perm, 'document') || str_contains($perm, 'menu-archive') || str_contains($perm, 'menu-team-documents') || str_contains($perm, 'menu-bulk-approval') || str_contains($perm, '2fa')) {
                 $groups[__('Dokumen')][] = $data;
             } elseif (str_contains($perm, 'budget') || str_contains($perm, 'po') || str_contains($perm, 'invoice') || str_contains($perm, 'purchasing') || str_contains($perm, 'menu-my-loans')) {
                 $groups[__('Keuangan')][] = $data;
@@ -67,6 +67,7 @@ class RoleController extends Controller
             'view-all-documents' => ['type' => 'FITUR', 'label' => 'Lihat Semua Dokumen Perusahaan'],
             'view-department-documents' => ['type' => 'FITUR', 'label' => 'Lihat Semua Dokumen Departemen'],
             'view-finance-documents' => ['type' => 'FITUR', 'label' => 'Lihat Semua Dokumen Keuangan'],
+            'use-2fa-authenticator' => ['type' => 'FITUR', 'label' => 'Autentikasi 2FA (Google / Microsoft Authenticator)'],
             
             'manage-budget' => ['type' => 'MENU', 'label' => 'Manajemen Anggaran'],
             'create-po' => ['type' => 'MENU', 'label' => 'Purchase Orders'],

@@ -156,11 +156,13 @@
         </div>
 
         {{-- Two-Factor Authenticator (2FA) --}}
+        @can('use-2fa-authenticator')
         <x-ui.card id="two-factor-auth" class="overflow-hidden !p-0 scroll-mt-6">
             <div class="p-6 sm:p-8">
                 @include('profile.partials.two-factor-authentication-form')
             </div>
         </x-ui.card>
+        @endcan
 
         <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
             <x-ui.card id="bank-info" class="overflow-hidden !p-0 scroll-mt-6">

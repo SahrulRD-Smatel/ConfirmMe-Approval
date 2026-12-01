@@ -22,8 +22,8 @@ class TwoFactorController extends Controller
     {
         $user = auth()->user();
 
-        // Check if 2FA is required or user has 2FA enabled
-        if (!self::isRequired($document) && !$user->hasTwoFactorEnabled()) {
+        // Check if 2FA is required for this approval
+        if (!self::isRequired($document)) {
             return redirect()->route('approvals.index')
                 ->with('error', __('Verifikasi 2FA tidak diperlukan untuk pengguna ini.'));
         }
@@ -259,8 +259,8 @@ class TwoFactorController extends Controller
             return false;
         }
 
-        // If user has enabled 2FA Authenticator on their account, it's always required
-        if ($user->hasTwoFactorEnabled()) {
+        // If user has permission to use 2FA and has enabled 2FA Authenticator on their account
+        if ($user->can('use-2fa-authenticator') && $user->hasTwoFactorEnabled()) {
             return true;
         }
 

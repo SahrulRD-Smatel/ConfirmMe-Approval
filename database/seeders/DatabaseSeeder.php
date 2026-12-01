@@ -31,6 +31,7 @@ class DatabaseSeeder extends Seeder
             'approve-document',
             'reject-document',
             'print-document',
+            'use-2fa-authenticator',
 
             // Finance permissions
             'manage-budget',

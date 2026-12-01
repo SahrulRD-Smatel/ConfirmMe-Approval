@@ -122,6 +122,10 @@ class ProfileController extends Controller
      */
     public function enableTwoFactor(Request $request): RedirectResponse
     {
+        if (!$request->user()->can('use-2fa-authenticator')) {
+            abort(403, __('Anda tidak memiliki izin untuk mengonfigurasi 2FA Authenticator.'));
+        }
+
         $secret = TotpService::generateSecret();
         session()->put('two_factor_setup_secret', $secret);
 
@@ -143,6 +147,10 @@ class ProfileController extends Controller
      */
     public function confirmTwoFactor(Request $request): RedirectResponse
     {
+        if (!$request->user()->can('use-2fa-authenticator')) {
+            abort(403, __('Anda tidak memiliki izin untuk mengonfigurasi 2FA Authenticator.'));
+        }
+
         $request->validateWithBag('twoFactorConfirm', [
             'code' => ['required', 'string'],
         ]);
