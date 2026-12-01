@@ -665,19 +665,19 @@
                                                             getCols(colsStr) { return colsStr ? colsStr.split(',').map(s=>s.trim()) : []; },
                                                             isPriceCol(col) {
                                                                 let low = (col || '').toLowerCase();
-                                                                return /(?:harga|biaya|nominal|tarif|price|rp|satuan|perk)/i.test(low) && !/(?:subtotal|total)/i.test(low);
+                                                                return /(?:harga|biaya|nominal|tarif|price|\brp\b|perk)/i.test(low) && !/(?:subtotal|total)/i.test(low);
                                                             },
                                                             isQtyCol(col) {
                                                                 let low = (col || '').toLowerCase();
-                                                                if (/(?:qty|kuantitas|permintaan|unit|volume|banyak|pcs|pieces)/i.test(low)) return true;
-                                                                if (/\bjumlah\b/i.test(low) && !/(?:harga|biaya|nominal|tarif|rp|total)/i.test(low)) return true;
+                                                                if (/(?:qty|kuantitas|permintaan|volume|banyak)/i.test(low)) return true;
+                                                                if (/\bjumlah\b/i.test(low) && !/(?:harga|biaya|nominal|tarif|\brp\b|total)/i.test(low)) return true;
                                                                 return false;
                                                             },
                                                             isSubtotalCol(col) {
                                                                 return /(?:subtotal|total_harga|total_biaya|jumlah_harga)/i.test(col);
                                                             },
                                                             isNumericCol(col) {
-                                                                return this.isPriceCol(col) || this.isQtyCol(col) || this.isSubtotalCol(col) || /(?:harga|biaya|nominal|tarif|price|subtotal|total|rp)/i.test(col);
+                                                                return this.isPriceCol(col) || this.isQtyCol(col) || this.isSubtotalCol(col) || /(?:harga|biaya|nominal|tarif|price|subtotal|total|\brp\b)/i.test(col);
                                                             },
                                                             getQtyCol() {
                                                                 return this.getCols(field.columns).find(c => this.isQtyCol(c)) || null;
@@ -729,7 +729,7 @@
                                                             syncTableSum() {
                                                                 let total = this.getTableGrandTotal();
                                                                 if (total === 0) {
-                                                                    let numCols = this.getCols(field.columns).filter(c => /(?:harga|biaya|nominal|tarif|price|subtotal|total|rp)/i.test(c));
+                                                                    let numCols = this.getCols(field.columns).filter(c => /(?:harga|biaya|nominal|tarif|price|subtotal|total|\brp\b)/i.test(c));
                                                                     numCols.forEach(col => {
                                                                         total += this.colTotal(col);
                                                                     });

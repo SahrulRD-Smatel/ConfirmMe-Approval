@@ -498,7 +498,7 @@
                                     rows: Array.isArray(metadata[field.name]) && metadata[field.name].length > 0 ? metadata[field.name].map(r => {
                                         let newR = {...r};
                                         Object.keys(newR).forEach(k => {
-                                            if (/harga|biaya|nominal|tarif|price|rp/i.test(k) && newR[k] && !isNaN(String(newR[k]).replace(/[^\d]/g, ''))) {
+                                            if (/harga|biaya|nominal|tarif|price|\brp\b/i.test(k) && newR[k] && !isNaN(String(newR[k]).replace(/[^\d]/g, ''))) {
                                                 let raw = String(newR[k]).replace(/[^\d]/g, '');
                                                 if (raw) newR[k] = new Intl.NumberFormat('id-ID').format(raw);
                                             }
@@ -513,19 +513,19 @@
                                     getCols(colsStr) { return colsStr ? (typeof colsStr === 'string' ? colsStr.split(',') : colsStr).map(s=>typeof s==='string'?s.trim():s) : []; },
                                     isPriceCol(col) {
                                         let low = (col || '').toLowerCase();
-                                        return /(?:harga|biaya|nominal|tarif|price|rp|satuan|perk)/i.test(low) && !/(?:subtotal|total)/i.test(low);
+                                        return /(?:harga|biaya|nominal|tarif|price|\brp\b|perk)/i.test(low) && !/(?:subtotal|total)/i.test(low);
                                     },
                                     isQtyCol(col) {
                                         let low = (col || '').toLowerCase();
-                                        if (/(?:qty|kuantitas|permintaan|unit|volume|banyak|pcs|pieces)/i.test(low)) return true;
-                                        if (/\bjumlah\b/i.test(low) && !/(?:harga|biaya|nominal|tarif|rp|total)/i.test(low)) return true;
+                                        if (/(?:qty|kuantitas|permintaan|volume|banyak)/i.test(low)) return true;
+                                        if (/\bjumlah\b/i.test(low) && !/(?:harga|biaya|nominal|tarif|\brp\b|total)/i.test(low)) return true;
                                         return false;
                                     },
                                     isSubtotalCol(col) {
                                         return /(?:subtotal|total_harga|total_biaya|jumlah_harga)/i.test(col);
                                     },
                                     isNumericCol(col) {
-                                        return this.isPriceCol(col) || this.isQtyCol(col) || this.isSubtotalCol(col) || /(?:harga|biaya|nominal|tarif|price|subtotal|total|rp)/i.test(col);
+                                        return this.isPriceCol(col) || this.isQtyCol(col) || this.isSubtotalCol(col) || /(?:harga|biaya|nominal|tarif|price|subtotal|total|\brp\b)/i.test(col);
                                     },
                                     getQtyCol() {
                                         return this.getCols(field.columns).find(c => this.isQtyCol(c)) || null;
@@ -577,7 +577,7 @@
                                     syncTableSum() {
                                         let total = this.getTableGrandTotal();
                                         if (total === 0) {
-                                            let numCols = this.getCols(field.columns).filter(c => /(?:harga|biaya|nominal|tarif|price|subtotal|total|rp)/i.test(c));
+                                            let numCols = this.getCols(field.columns).filter(c => /(?:harga|biaya|nominal|tarif|price|subtotal|total|\brp\b)/i.test(c));
                                             numCols.forEach(col => {
                                                 total += this.colTotal(col);
                                             });

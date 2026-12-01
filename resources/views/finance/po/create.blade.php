@@ -341,14 +341,14 @@
                             this.items = foundItems.map(i => {
                                 let p = 0;
                                 for (let col in i) {
-                                    if (/(?:harga|biaya|nominal|tarif|price|rp|satuan|perk)/i.test(col) && !/(?:total|subtotal)/i.test(col)) {
+                                    if (/(?:harga|biaya|nominal|tarif|price|\brp\b|perk)/i.test(col) && !/(?:total|subtotal)/i.test(col)) {
                                         p = parseInt(String(i[col] || 0).replace(/[^\d]/g, '')) || 0;
                                         if (p > 0) break;
                                     }
                                 }
                                 let q = 1;
                                 for (let col in i) {
-                                    if (/(?:qty|kuantitas|permintaan|unit|volume|banyak|pcs|pieces)/i.test(col) || (/\bjumlah\b/i.test(col) && !/(?:harga|biaya|nominal|tarif|rp|total)/i.test(col))) {
+                                    if (/(?:qty|kuantitas|permintaan|volume|banyak)/i.test(col) || (/\bjumlah\b/i.test(col) && !/(?:harga|biaya|nominal|tarif|\brp\b|total)/i.test(col))) {
                                         let parsedQ = parseInt(String(i[col] || 0).replace(/[^\d]/g, '')) || 0;
                                         if (parsedQ > 0) { q = parsedQ; break; }
                                     }

@@ -360,7 +360,7 @@ class DocumentController extends Controller
                                 $metadata[$dName] = $grandCalc;
                                 $currNum = $grandCalc;
                             }
-                            if ($currNum > 0) {
+                            if (empty($estimatedBudget) && $currNum > 0) {
                                 $estimatedBudget = $currNum;
                             }
                         }
@@ -779,7 +779,7 @@ class DocumentController extends Controller
                         $metadata[$dName] = $grandCalc;
                         $currNum = $grandCalc;
                     }
-                    if ($currNum > 0) {
+                    if (empty($estimatedBudget) && $currNum > 0) {
                         $estimatedBudget = $currNum;
                     }
                 }
@@ -1182,13 +1182,13 @@ class DocumentController extends Controller
 
         foreach ($tRow as $colName => $colVal) {
             $cLow = strtolower(trim((string)$colName));
-            if (preg_match('/(?:harga|biaya|nominal|tarif|price|rp|satuan|perk)/i', $cLow) && !preg_match('/(?:total|subtotal)/i', $cLow)) {
+            if (preg_match('/(?:harga|biaya|nominal|tarif|price|\brp\b|perk)/i', $cLow) && !preg_match('/(?:total|subtotal)/i', $cLow)) {
                 $p = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
                 if ($p > 0) {
                     $price = $p;
                     $hasPrice = true;
                 }
-            } elseif (preg_match('/(?:qty|kuantitas|permintaan|unit|volume|banyak|pcs|pieces)/i', $cLow) || (preg_match('/\bjumlah\b/i', $cLow) && !preg_match('/(?:harga|biaya|nominal|tarif|rp|total)/i', $cLow))) {
+            } elseif (preg_match('/(?:qty|kuantitas|permintaan|volume|banyak)/i', $cLow) || (preg_match('/\bjumlah\b/i', $cLow) && !preg_match('/(?:harga|biaya|nominal|tarif|\brp\b|total)/i', $cLow))) {
                 $q = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
                 if ($q > 0) {
                     $qty = $q;
@@ -1203,7 +1203,7 @@ class DocumentController extends Controller
 
         // 3. Fallback: check any column with total/biaya/nominal/harga
         foreach ($tRow as $colName => $colVal) {
-            if (preg_match('/(?:harga|biaya|nominal|tarif|price|subtotal|total|rp)/i', (string)$colName)) {
+            if (preg_match('/(?:harga|biaya|nominal|tarif|price|subtotal|total|\brp\b)/i', (string)$colName)) {
                 $cNum = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
                 if ($cNum > 0) return $cNum;
             }

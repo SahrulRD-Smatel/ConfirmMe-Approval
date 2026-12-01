@@ -262,8 +262,10 @@ class ApprovalController extends Controller
             || str_contains(strtolower($user->position ?? ''), 'direktur')
             || str_contains(strtolower($user->position ?? ''), 'presiden');
 
-        if ($isExecutive && $validated['action'] === 'approve') {
-            return back()->with('error', 'Direktur tidak dapat menggunakan bulk approval. Silakan setujui dokumen satu per satu dengan verifikasi 2FA.');
+        $hasActiveTotp2FA = feature_active('feature_2fa_otp') && $user->can('use-2fa-authenticator') && $user->hasTwoFactorEnabled();
+
+        if (($isExecutive || $hasActiveTotp2FA) && $validated['action'] === 'approve') {
+            return back()->with('error', __('Akun dengan verifikasi 2FA wajib tidak dapat menggunakan bulk approval. Silakan setujui dokumen satu per satu dengan verifikasi 2FA.'));
         }
 
         $results = ['success' => 0, 'failed' => 0, 'reasons' => []];

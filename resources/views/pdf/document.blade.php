@@ -1758,17 +1758,36 @@
                                                         }
                                                     }
 
-                                                    // Hitung tabel berkolom nominal/harga (seperti pemesanan tiket)
+                                                    // Hitung tabel berkolom nominal/harga (seperti pemesanan tiket atau pembelian barang)
                                                     if (!empty($tableFields)) {
                                                         foreach ($tableFields as $tF) {
                                                             $tRows = $metadata[$tF['name']] ?? [];
                                                             if (is_array($tRows)) {
                                                                 foreach ($tRows as $tRow) {
                                                                     if (is_array($tRow)) {
+                                                                        $subVal = 0;
+                                                                        $pVal = 0;
+                                                                        $qVal = null;
                                                                         foreach ($tRow as $colName => $colVal) {
-                                                                            if (preg_match('/harga|biaya|nominal|tarif|price|subtotal|total|rp/i', (string)$colName)) {
-                                                                                $cNum = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
-                                                                                if ($cNum > 0) $calcTableSum += $cNum;
+                                                                            $cn = strtolower(trim((string)$colName));
+                                                                            if (preg_match('/(?:subtotal|total_harga|total_biaya|jumlah_harga)/i', $cn)) {
+                                                                                $subVal = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
+                                                                            } elseif (preg_match('/(?:harga|biaya|nominal|tarif|price|\brp\b|perk)/i', $cn) && !preg_match('/(?:total|subtotal)/i', $cn)) {
+                                                                                $pVal = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
+                                                                            } elseif (preg_match('/(?:qty|kuantitas|permintaan|volume|banyak)/i', $cn) || (preg_match('/\bjumlah\b/i', $cn) && !preg_match('/(?:harga|biaya|nominal|tarif|\brp\b|total)/i', $cn))) {
+                                                                                $qVal = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
+                                                                            }
+                                                                        }
+                                                                        if ($subVal > 0) {
+                                                                            $calcTableSum += $subVal;
+                                                                        } elseif ($pVal > 0) {
+                                                                            $calcTableSum += ($pVal * (($qVal !== null && $qVal > 0) ? $qVal : 1));
+                                                                        } else {
+                                                                            foreach ($tRow as $colName => $colVal) {
+                                                                                if (preg_match('/harga|biaya|nominal|tarif|price|subtotal|total|\brp\b/i', (string)$colName)) {
+                                                                                    $cNum = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
+                                                                                    if ($cNum > 0) $calcTableSum += $cNum;
+                                                                                }
                                                                             }
                                                                         }
                                                                     }
@@ -1856,14 +1875,14 @@
                                                         $cellVal = implode(', ', array_filter($cellVal, 'is_scalar'));
                                                     }
 
-                                                    $isColNumeric = (bool)preg_match('/harga|biaya|nominal|tarif|price|rp|qty|jumlah|kuantitas|total|subtotal|pagu|anggaran/i', $col);
+                                                    $isColNumeric = (bool)preg_match('/harga|biaya|nominal|tarif|price|\brp\b|qty|jumlah|kuantitas|total|subtotal|pagu|anggaran/i', $col);
                                                     $isValNumeric = ($cellVal !== '-' && $cellVal !== '' && is_numeric(str_replace(['.', ',', ' '], '', (string)$cellVal)));
 
-                                                    if ($isValNumeric && preg_match('/harga|biaya|nominal|tarif|price|rp|total|subtotal|pagu|anggaran/i', $col)) {
-                                                        $num = (float)str_replace(['.', ','], '', (string)$cellVal);
+                                                    if ($isValNumeric && preg_match('/harga|biaya|nominal|tarif|price|\brp\b|total|subtotal|pagu|anggaran/i', $col)) {
+                                                        $num = (float)str_replace(['.', ',', ' '], '', (string)$cellVal);
                                                         $cellVal = 'Rp ' . number_format($num, 0, ',', '.');
-                                                    } elseif ($isValNumeric && preg_match('/qty|jumlah|kuantitas/i', $col)) {
-                                                        $num = (float)str_replace(['.', ','], '', (string)$cellVal);
+                                                    } elseif ($isValNumeric && preg_match('/qty|jumlah|kuantitas|permintaan|volume|banyak/i', $col)) {
+                                                        $num = (float)str_replace(['.', ',', ' '], '', (string)$cellVal);
                                                         $cellVal = number_format($num, 0, ',', '.');
                                                     }
                                                 @endphp
@@ -1880,9 +1899,9 @@
                                         $cLow = strtolower($c);
                                         if (preg_match('/(?:subtotal|total_harga|total_biaya|jumlah_harga)/i', $cLow)) {
                                             $pSubCol = $c;
-                                        } elseif (preg_match('/(?:harga|biaya|nominal|tarif|price|rp|satuan|perk)/i', $cLow) && !preg_match('/(?:total|subtotal)/i', $cLow)) {
+                                        } elseif (preg_match('/(?:harga|biaya|nominal|tarif|price|\brp\b|perk)/i', $cLow) && !preg_match('/(?:total|subtotal)/i', $cLow)) {
                                             if (!$pPriceCol) $pPriceCol = $c;
-                                        } elseif (preg_match('/(?:qty|kuantitas|permintaan|unit|volume|banyak|pcs|pieces)/i', $cLow) || (preg_match('/\bjumlah\b/i', $cLow) && !preg_match('/(?:harga|biaya|nominal|tarif|rp|total)/i', $cLow))) {
+                                        } elseif (preg_match('/(?:qty|kuantitas|permintaan|volume|banyak)/i', $cLow) || (preg_match('/\bjumlah\b/i', $cLow) && !preg_match('/(?:harga|biaya|nominal|tarif|\brp\b|total)/i', $cLow))) {
                                             if (!$pQtyCol) $pQtyCol = $c;
                                         }
                                     }
@@ -1890,7 +1909,7 @@
                                     $portraitColSums = [];
                                     $hasPortraitSums = false;
                                     foreach ($tCols as $c) {
-                                        if (preg_match('/harga|biaya|nominal|tarif|price|rp|total|subtotal/i', (string)$c) || ($pQtyCol && $c === $pQtyCol)) {
+                                        if (preg_match('/harga|biaya|nominal|tarif|price|\brp\b|total|subtotal/i', (string)$c) || ($pQtyCol && $c === $pQtyCol)) {
                                             $portraitColSums[$c] = 0;
                                             $hasPortraitSums = true;
                                         } else {

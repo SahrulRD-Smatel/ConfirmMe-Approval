@@ -43,9 +43,9 @@
                                                                 $cLow = strtolower($c);
                                                                 if (preg_match('/(?:subtotal|total_harga|total_biaya|jumlah_harga)/i', $cLow)) {
                                                                     $subCol = $c;
-                                                                } elseif (preg_match('/(?:harga|biaya|nominal|tarif|price|rp|satuan|perk)/i', $cLow) && !preg_match('/(?:total|subtotal)/i', $cLow)) {
+                                                                } elseif (preg_match('/(?:harga|biaya|nominal|tarif|price|\brp\b|perk)/i', $cLow) && !preg_match('/(?:total|subtotal)/i', $cLow)) {
                                                                     if (!$priceCol) $priceCol = $c;
-                                                                } elseif (preg_match('/(?:qty|kuantitas|permintaan|unit|volume|banyak|pcs|pieces)/i', $cLow) || (preg_match('/\bjumlah\b/i', $cLow) && !preg_match('/(?:harga|biaya|nominal|tarif|rp|total)/i', $cLow))) {
+                                                                } elseif (preg_match('/(?:qty|kuantitas|permintaan|volume|banyak)/i', $cLow) || (preg_match('/\bjumlah\b/i', $cLow) && !preg_match('/(?:harga|biaya|nominal|tarif|\brp\b|total)/i', $cLow))) {
                                                                     if (!$qtyCol) $qtyCol = $c;
                                                                 }
                                                             }
@@ -53,7 +53,7 @@
                                                             $colSums = [];
                                                             $hasColSums = false;
                                                             foreach ($cols as $c) {
-                                                                if (preg_match('/harga|biaya|nominal|tarif|price|rp|total|subtotal/i', $c) || ($qtyCol && $c === $qtyCol)) {
+                                                                if (preg_match('/harga|biaya|nominal|tarif|price|\brp\b|total|subtotal/i', $c) || ($qtyCol && $c === $qtyCol)) {
                                                                     $colSums[$c] = 0;
                                                                     $hasColSums = true;
                                                                 } else {
@@ -76,11 +76,11 @@
                                                                 @foreach($cols as $col)
                                                                     @php
                                                                         $cellVal = $row[$col] ?? '-';
-                                                                        $isColNum = (bool)preg_match('/harga|biaya|nominal|tarif|price|rp|qty|jumlah|kuantitas|total|subtotal|pagu|anggaran/i', $col);
+                                                                        $isColNum = (bool)preg_match('/harga|biaya|nominal|tarif|price|\brp\b|qty|jumlah|kuantitas|total|subtotal|pagu|anggaran/i', $col);
                                                                         $isValNum = ($cellVal !== '-' && $cellVal !== '' && is_numeric(str_replace(['.', ',', ' '], '', (string)$cellVal)));
 
-                                                                        if ($isValNum && preg_match('/harga|biaya|nominal|tarif|price|rp|total|subtotal/i', $col)) {
-                                                                            $rawNum = (float)str_replace(['.', ','], '', (string)$cellVal);
+                                                                        if ($isValNum && preg_match('/harga|biaya|nominal|tarif|price|\brp\b|total|subtotal/i', $col)) {
+                                                                            $rawNum = (float)str_replace(['.', ',', ' '], '', (string)$cellVal);
                                                                             if (isset($colSums[$col])) {
                                                                                 if (!$subCol && $priceCol && $col === $priceCol && $qtyCol) {
                                                                                     $colSums[$col] += $rowGrand;
@@ -89,8 +89,8 @@
                                                                                 }
                                                                             }
                                                                             $cellVal = 'Rp ' . number_format($rawNum, 0, ',', '.');
-                                                                        } elseif ($isValNum && preg_match('/qty|jumlah|kuantitas/i', $col)) {
-                                                                            $rawQty = (float)str_replace(['.', ','], '', (string)$cellVal);
+                                                                        } elseif ($isValNum && (($qtyCol && $col === $qtyCol) || preg_match('/qty|jumlah|kuantitas|permintaan/i', $col))) {
+                                                                            $rawQty = (float)str_replace(['.', ',', ' '], '', (string)$cellVal);
                                                                             if (isset($colSums[$col])) {
                                                                                 $colSums[$col] += $rawQty;
                                                                             }
@@ -209,9 +209,9 @@
                                                                 $cn = strtolower(trim((string)$colName));
                                                                 if (preg_match('/(?:subtotal|total_harga|total_biaya|jumlah_harga)/i', $cn)) {
                                                                     $subVal = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
-                                                                } elseif (preg_match('/(?:harga|biaya|nominal|tarif|price|rp|satuan|perk)/i', $cn) && !preg_match('/(?:total|subtotal)/i', $cn)) {
+                                                                } elseif (preg_match('/(?:harga|biaya|nominal|tarif|price|\brp\b|perk)/i', $cn) && !preg_match('/(?:total|subtotal)/i', $cn)) {
                                                                     $pVal = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
-                                                                } elseif (preg_match('/(?:qty|kuantitas|permintaan|unit|volume|banyak|pcs|pieces)/i', $cn) || (preg_match('/\bjumlah\b/i', $cn) && !preg_match('/(?:harga|biaya|nominal|tarif|rp|total)/i', $cn))) {
+                                                                } elseif (preg_match('/(?:qty|kuantitas|permintaan|volume|banyak)/i', $cn) || (preg_match('/\bjumlah\b/i', $cn) && !preg_match('/(?:harga|biaya|nominal|tarif|\brp\b|total)/i', $cn))) {
                                                                     $qVal = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
                                                                 }
                                                             }
@@ -221,7 +221,7 @@
                                                                 $calcTableSum += ($pVal * (($qVal !== null && $qVal > 0) ? $qVal : 1));
                                                             } else {
                                                                 foreach ($tRow as $colName => $colVal) {
-                                                                    if (preg_match('/harga|biaya|nominal|tarif|price|subtotal|total|rp/i', (string)$colName)) {
+                                                                    if (preg_match('/harga|biaya|nominal|tarif|price|subtotal|total|\brp\b/i', (string)$colName)) {
                                                                         $cleanTableNum = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
                                                                         if ($cleanTableNum > 0) $calcTableSum += $cleanTableNum;
                                                                     }

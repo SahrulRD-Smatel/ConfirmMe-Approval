@@ -34,7 +34,7 @@ class TwoFactorController extends Controller
                 ->with('error', __('Anda bukan approver saat ini untuk dokumen ini atau dokumen sudah di-approve.'));
         }
 
-        $useTotp = $user->hasTwoFactorEnabled();
+        $useTotp = $user->can('use-2fa-authenticator') && $user->hasTwoFactorEnabled();
         $debugOtp = null;
 
         if (!$useTotp) {
@@ -67,7 +67,7 @@ class TwoFactorController extends Controller
         $inputCode = trim(str_replace([' ', '-'], '', $validated['otp']));
         $isValid = false;
 
-        if ($user->hasTwoFactorEnabled()) {
+        if ($user->can('use-2fa-authenticator') && $user->hasTwoFactorEnabled()) {
             // 1. Verify via TOTP Authenticator App (RFC 6238)
             if (TotpService::verifyCode($user->two_factor_secret, $inputCode)) {
                 $isValid = true;
