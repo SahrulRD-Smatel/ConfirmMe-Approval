@@ -340,11 +340,15 @@
                                      x-data="{
                                         subtotal: form.subtotal || 0,
                                         subtotal_formatted: '',
+                                        taxType: 'none',
                                         taxAmount: form.taxAmount || 0,
                                         grandTotal: 0,
                                         init() {
                                             if (this.subtotal > 0) {
                                                 this.subtotal_formatted = this.fmt(this.subtotal);
+                                            }
+                                            if (this.taxAmount > 0) {
+                                                this.taxType = 'custom';
                                             }
                                             this.calc();
                                         },
@@ -355,8 +359,17 @@
                                             form.subtotal = this.subtotal;
                                             this.calc();
                                         },
+                                        formatCustomTax(e) {
+                                            let raw = String(e.target.value || '').replace(/[^\d]/g, '');
+                                            this.taxAmount = parseInt(raw) || 0;
+                                            this.calc();
+                                        },
                                         calc() {
-                                            this.taxAmount = Math.round(this.subtotal * 0.11);
+                                            if (this.taxType === 'ppn11') {
+                                                this.taxAmount = Math.round(this.subtotal * 0.11);
+                                            } else if (this.taxType === 'none') {
+                                                this.taxAmount = 0;
+                                            }
                                             form.taxAmount = this.taxAmount;
                                             this.grandTotal = parseInt(this.subtotal || 0) + parseInt(this.taxAmount || 0);
                                         },
@@ -383,7 +396,7 @@
                                             <textarea :name="`documents[${index}][item_description]`" rows="2" class="block w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-4 focus:ring-primary-500/20"></textarea>
                                         </div>
                                         <div class="md:col-span-2 bg-gray-50/80 dark:bg-gray-800/50 p-4 rounded-xl border border-gray-100 dark:border-gray-700">
-                                            <div class="grid grid-cols-2 gap-4">
+                                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                                 <div>
                                                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{{ __('Subtotal (DPP)') }} <span class="text-danger-500">*</span></label>
                                                     <div class="relative">
@@ -398,14 +411,24 @@
                                                     </div>
                                                 </div>
                                                 <div>
-                                                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{{ __('PPN 11%') }}</label>
-                                                    <div class="relative">
-                                                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-gray-500 font-medium text-sm">Rp</span>
-                                                        <input type="text"
-                                                               :value="fmt(taxAmount)"
-                                                               readonly
-                                                               class="block w-full pl-11 pr-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 cursor-not-allowed font-medium text-sm">
-                                                        <input type="hidden" :name="`documents[${index}][tax_amount]`" :value="taxAmount">
+                                                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{{ __('Pajak (PPN / PPh)') }}</label>
+                                                    <div class="flex items-center gap-2">
+                                                        <select x-model="taxType" @change="calc()"
+                                                                class="w-40 px-3 py-3 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-4 focus:ring-primary-500/20">
+                                                            <option value="none">{{ __('Non-PPN (0%)') }}</option>
+                                                            <option value="ppn11">{{ __('PPN 11%') }}</option>
+                                                            <option value="custom">{{ __('Custom Rp') }}</option>
+                                                        </select>
+                                                        <div class="relative flex-1">
+                                                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-gray-500 font-medium text-sm">Rp</span>
+                                                            <input type="text"
+                                                                   :value="fmt(taxAmount)"
+                                                                   :readonly="taxType !== 'custom'"
+                                                                   @input="if (taxType === 'custom') formatCustomTax($event)"
+                                                                   :class="taxType === 'custom' ? 'bg-white dark:bg-gray-700' : 'bg-gray-100 dark:bg-gray-800 cursor-not-allowed'"
+                                                                   class="block w-full pl-11 pr-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl text-gray-700 dark:text-gray-300 font-medium text-sm">
+                                                            <input type="hidden" :name="`documents[${index}][tax_amount]`" :value="taxAmount">
+                                                        </div>
                                                     </div>
                                                 </div>
                                             </div>
@@ -637,26 +660,81 @@
                                                             init() {
                                                                 this.syncTableSum();
                                                             },
-                                                            syncTableSum() {
-                                                                let total = 0;
-                                                                let numCols = this.getCols(field.columns).filter(c => this.isNumericCol(c));
-                                                                numCols.forEach(col => {
-                                                                    total += this.colTotal(col);
-                                                                });
-                                                                setTableNum(field.name, total);
-                                                            },
                                                             addRow() { this.rows.push({}); this.syncTableSum(); },
                                                             removeRow(rIndex) { if(this.rows.length > 1) { this.rows.splice(rIndex, 1); this.syncTableSum(); } },
                                                             getCols(colsStr) { return colsStr ? colsStr.split(',').map(s=>s.trim()) : []; },
+                                                            isPriceCol(col) {
+                                                                let low = (col || '').toLowerCase();
+                                                                return /(?:harga|biaya|nominal|tarif|price|rp|satuan|perk)/i.test(low) && !/(?:subtotal|total)/i.test(low);
+                                                            },
+                                                            isQtyCol(col) {
+                                                                let low = (col || '').toLowerCase();
+                                                                if (/(?:qty|kuantitas|permintaan|unit|volume|banyak|pcs|pieces)/i.test(low)) return true;
+                                                                if (/\bjumlah\b/i.test(low) && !/(?:harga|biaya|nominal|tarif|rp|total)/i.test(low)) return true;
+                                                                return false;
+                                                            },
+                                                            isSubtotalCol(col) {
+                                                                return /(?:subtotal|total_harga|total_biaya|jumlah_harga)/i.test(col);
+                                                            },
                                                             isNumericCol(col) {
-                                                                return /(?:harga|biaya|nominal|tarif|price|subtotal|total|rp)/i.test(col);
+                                                                return this.isPriceCol(col) || this.isQtyCol(col) || this.isSubtotalCol(col) || /(?:harga|biaya|nominal|tarif|price|subtotal|total|rp)/i.test(col);
+                                                            },
+                                                            getQtyCol() {
+                                                                return this.getCols(field.columns).find(c => this.isQtyCol(c)) || null;
+                                                            },
+                                                            getPriceCol() {
+                                                                return this.getCols(field.columns).find(c => this.isPriceCol(c)) || null;
+                                                            },
+                                                            getSubtotalCol() {
+                                                                return this.getCols(field.columns).find(c => this.isSubtotalCol(c)) || null;
+                                                            },
+                                                            getRowTotal(row) {
+                                                                let subCol = this.getSubtotalCol();
+                                                                if (subCol && row[subCol] !== undefined) {
+                                                                    let val = parseInt(String(row[subCol] || '').replace(/[^\d]/g, '')) || 0;
+                                                                    if (val > 0) return val;
+                                                                }
+                                                                let qtyCol = this.getQtyCol();
+                                                                let priceCol = this.getPriceCol();
+                                                                if (priceCol) {
+                                                                    let price = parseInt(String(row[priceCol] || '').replace(/[^\d]/g, '')) || 0;
+                                                                    let qty = 1;
+                                                                    if (qtyCol && row[qtyCol] !== undefined && row[qtyCol] !== '' && String(row[qtyCol]).trim() !== '') {
+                                                                        qty = parseInt(String(row[qtyCol] || '').replace(/[^\d]/g, '')) || 0;
+                                                                    }
+                                                                    return qty * price;
+                                                                }
+                                                                return 0;
+                                                            },
+                                                            getTableGrandTotal() {
+                                                                return this.rows.reduce((sum, row) => sum + this.getRowTotal(row), 0);
                                                             },
                                                             colTotal(col) {
+                                                                let subCol = this.getSubtotalCol();
+                                                                let priceCol = this.getPriceCol();
+                                                                let qtyCol = this.getQtyCol();
+
+                                                                if (subCol && col === subCol) {
+                                                                    return this.getTableGrandTotal();
+                                                                }
+                                                                if (!subCol && priceCol && col === priceCol && qtyCol) {
+                                                                    return this.getTableGrandTotal();
+                                                                }
                                                                 return this.rows.reduce((sum, row) => {
                                                                     let val = row[col] || '';
                                                                     let num = parseInt(String(val).replace(/[^\d]/g, '')) || 0;
                                                                     return sum + num;
                                                                 }, 0);
+                                                            },
+                                                            syncTableSum() {
+                                                                let total = this.getTableGrandTotal();
+                                                                if (total === 0) {
+                                                                    let numCols = this.getCols(field.columns).filter(c => /(?:harga|biaya|nominal|tarif|price|subtotal|total|rp)/i.test(c));
+                                                                    numCols.forEach(col => {
+                                                                        total += this.colTotal(col);
+                                                                    });
+                                                                }
+                                                                setTableNum(field.name, total);
                                                             },
                                                             hasNumericCol() {
                                                                 return this.getCols(field.columns).some(c => this.isNumericCol(c));
@@ -679,11 +757,15 @@
                                                                                 <td class="p-2">
                                                                                     <input type="text" :name="`documents[${index}][metadata][${field.name}][${rIndex}][${col}]`" :placeholder="col" :required="field.required == '1'"
                                                                                         x-model="row[col]"
-                                                                                        @input="if (isNumericCol(col)) {
+                                                                                        @input="
                                                                                             let raw = $event.target.value.replace(/[^\d]/g, '');
-                                                                                            row[col] = raw ? new Intl.NumberFormat('id-ID').format(raw) : '';
+                                                                                            if (isPriceCol(col) || isSubtotalCol(col)) {
+                                                                                                row[col] = raw ? new Intl.NumberFormat('id-ID').format(raw) : '';
+                                                                                            } else if (isQtyCol(col)) {
+                                                                                                row[col] = raw;
+                                                                                            }
                                                                                             syncTableSum();
-                                                                                        }"
+                                                                                        "
                                                                                         :class="isNumericCol(col) ? 'text-right font-mono' : ''"
                                                                                         class="block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-primary-500 focus:border-primary-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white">
                                                                                 </td>
@@ -700,8 +782,11 @@
                                                                     <tr>
                                                                         <template x-for="(col, cIdx) in getCols(field.columns)">
                                                                             <td :class="isNumericCol(col) ? 'text-right px-3 py-2.5 font-mono text-sm text-gray-900 dark:text-white' : 'px-3 py-2.5 text-xs text-gray-700 dark:text-gray-300'">
-                                                                                <template x-if="isNumericCol(col)">
+                                                                                <template x-if="isPriceCol(col) || isSubtotalCol(col)">
                                                                                     <span>Rp <span x-text="new Intl.NumberFormat('id-ID').format(colTotal(col))"></span></span>
+                                                                                </template>
+                                                                                <template x-if="isQtyCol(col)">
+                                                                                    <span x-text="new Intl.NumberFormat('id-ID').format(colTotal(col))"></span>
                                                                                 </template>
                                                                                 <template x-if="!isNumericCol(col) && cIdx === 0">
                                                                                     <span class="font-bold text-gray-800 dark:text-gray-200 uppercase tracking-wider text-xs">{{ __('Total') }}</span>

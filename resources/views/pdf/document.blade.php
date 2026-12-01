@@ -1873,13 +1873,45 @@
                                     @endforeach
                                 </tbody>
                                 @php
+                                    $pSubCol = null;
+                                    $pPriceCol = null;
+                                    $pQtyCol = null;
+                                    foreach ($tCols as $c) {
+                                        $cLow = strtolower($c);
+                                        if (preg_match('/(?:subtotal|total_harga|total_biaya|jumlah_harga)/i', $cLow)) {
+                                            $pSubCol = $c;
+                                        } elseif (preg_match('/(?:harga|biaya|nominal|tarif|price|rp|satuan|perk)/i', $cLow) && !preg_match('/(?:total|subtotal)/i', $cLow)) {
+                                            if (!$pPriceCol) $pPriceCol = $c;
+                                        } elseif (preg_match('/(?:qty|kuantitas|permintaan|unit|volume|banyak|pcs|pieces)/i', $cLow) || (preg_match('/\bjumlah\b/i', $cLow) && !preg_match('/(?:harga|biaya|nominal|tarif|rp|total)/i', $cLow))) {
+                                            if (!$pQtyCol) $pQtyCol = $c;
+                                        }
+                                    }
+
                                     $portraitColSums = [];
                                     $hasPortraitSums = false;
                                     foreach ($tCols as $c) {
-                                        if (preg_match('/harga|biaya|nominal|tarif|price|rp|total|subtotal/i', (string)$c)) {
-                                            $sum = 0;
-                                            foreach ($tData as $r) {
-                                                $r = (array)$r;
+                                        if (preg_match('/harga|biaya|nominal|tarif|price|rp|total|subtotal/i', (string)$c) || ($pQtyCol && $c === $pQtyCol)) {
+                                            $portraitColSums[$c] = 0;
+                                            $hasPortraitSums = true;
+                                        } else {
+                                            $portraitColSums[$c] = null;
+                                        }
+                                    }
+
+                                    foreach ($tData as $r) {
+                                        $r = (array)$r;
+                                        // Calculate row total
+                                        $rowGrand = 0;
+                                        if ($pSubCol && isset($r[$pSubCol])) {
+                                            $rowGrand = (float)str_replace(['.', ',', ' '], '', (string)$r[$pSubCol]);
+                                        } elseif ($pPriceCol && isset($r[$pPriceCol])) {
+                                            $p = (float)str_replace(['.', ',', ' '], '', (string)$r[$pPriceCol]);
+                                            $q = ($pQtyCol && isset($r[$pQtyCol]) && (float)str_replace(['.', ',', ' '], '', (string)$r[$pQtyCol]) > 0) ? (float)str_replace(['.', ',', ' '], '', (string)$r[$pQtyCol]) : 1;
+                                            $rowGrand = $p * $q;
+                                        }
+
+                                        foreach ($tCols as $c) {
+                                            if ($portraitColSums[$c] !== null) {
                                                 $val = '-';
                                                 foreach ($r as $k => $v) {
                                                     if (strtolower(trim((string)$k)) === strtolower(trim((string)$c))) {
@@ -1888,13 +1920,14 @@
                                                     }
                                                 }
                                                 if ($val === '-' && isset($r[$c])) $val = $r[$c];
-                                                $clean = str_replace(['.', ',', ' '], '', (string)$val);
-                                                if (is_numeric($clean)) $sum += (float)$clean;
+                                                $clean = (float)str_replace(['.', ',', ' '], '', (string)$val);
+
+                                                if (!$pSubCol && $pPriceCol && $c === $pPriceCol && $pQtyCol) {
+                                                    $portraitColSums[$c] += $rowGrand;
+                                                } else {
+                                                    $portraitColSums[$c] += $clean;
+                                                }
                                             }
-                                            $portraitColSums[$c] = $sum;
-                                            $hasPortraitSums = true;
-                                        } else {
-                                            $portraitColSums[$c] = null;
                                         }
                                     }
                                 @endphp
@@ -1905,7 +1938,11 @@
                                             @foreach($tCols as $cIdx => $col)
                                                 <td style="{{ $portraitColSums[$col] !== null ? 'text-align: right; padding-right: 8px; font-variant-numeric: tabular-nums; font-weight: bold;' : '' }}">
                                                     @if($portraitColSums[$col] !== null)
-                                                        Rp {{ number_format($portraitColSums[$col], 0, ',', '.') }}
+                                                        @if($pQtyCol && $col === $pQtyCol)
+                                                            {{ number_format($portraitColSums[$col], 0, ',', '.') }}
+                                                        @else
+                                                            Rp {{ number_format($portraitColSums[$col], 0, ',', '.') }}
+                                                        @endif
                                                     @endif
                                                 </td>
                                             @endforeach

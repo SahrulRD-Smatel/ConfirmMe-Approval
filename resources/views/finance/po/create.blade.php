@@ -324,20 +324,56 @@
                         this.tax_formatted = String(this.tax).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
                         this.notes = meta.keterangan || '';
                         
+                        // Search meta for items array, or any dynamic table
+                        let foundItems = null;
                         if (meta.items && Array.isArray(meta.items) && meta.items.length > 0) {
-                            this.items = meta.items.map(i => {
-                                let p = parseInt(String(i['Harga Perk./Item'] || i['Harga Perkiraan'] || i.price || 0).replace(/[^\d]/g, '')) || 0;
+                            foundItems = meta.items;
+                        } else {
+                            for (let k in meta) {
+                                if (Array.isArray(meta[k]) && meta[k].length > 0 && typeof meta[k][0] === 'object') {
+                                    foundItems = meta[k];
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (foundItems && foundItems.length > 0) {
+                            this.items = foundItems.map(i => {
+                                let p = 0;
+                                for (let col in i) {
+                                    if (/(?:harga|biaya|nominal|tarif|price|rp|satuan|perk)/i.test(col) && !/(?:total|subtotal)/i.test(col)) {
+                                        p = parseInt(String(i[col] || 0).replace(/[^\d]/g, '')) || 0;
+                                        if (p > 0) break;
+                                    }
+                                }
+                                let q = 1;
+                                for (let col in i) {
+                                    if (/(?:qty|kuantitas|permintaan|unit|volume|banyak|pcs|pieces)/i.test(col) || (/\bjumlah\b/i.test(col) && !/(?:harga|biaya|nominal|tarif|rp|total)/i.test(col))) {
+                                        let parsedQ = parseInt(String(i[col] || 0).replace(/[^\d]/g, '')) || 0;
+                                        if (parsedQ > 0) { q = parsedQ; break; }
+                                    }
+                                }
+                                let name = '';
+                                for (let col in i) {
+                                    if (/(?:nama|item|barang|deskripsi|keterangan)/i.test(col) && !/(?:harga|biaya|qty|jumlah|total)/i.test(col)) {
+                                        if (i[col]) { name = String(i[col]); break; }
+                                    }
+                                }
+                                if (!name) {
+                                    name = i['Nama Barang'] || i.item_name || i.name || '';
+                                }
+                                let unit = i['Unit'] || i['Satuan'] || i.unit || 'pcs';
                                 return {
-                                    name: i['Nama Barang'] || i.item_name || i.name || '',
-                                    qty: parseInt(i['Permintaan (Qty)'] || i.quantity || i.qty || 1),
-                                    unit: i['Unit'] || i.unit || 'pcs',
+                                    name: name,
+                                    qty: q,
+                                    unit: unit,
                                     price: p,
                                     price_formatted: String(p).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
                                 };
                             });
                         } else {
-                            let p = parseInt(doc.approved_budget || 0);
-                            this.items = [{ name: meta.item_description || '', qty: 1, unit: 'pcs', price: p, price_formatted: String(p).replace(/\B(?=(\d{3})+(?!\d))/g, '.') }];
+                            let p = parseInt(doc.approved_budget || doc.estimated_budget || 0);
+                            this.items = [{ name: meta.item_description || doc.title || '', qty: 1, unit: 'pcs', price: p, price_formatted: String(p).replace(/\B(?=(\d{3})+(?!\d))/g, '.') }];
                         }
                     }
                     this.calculateTotal();

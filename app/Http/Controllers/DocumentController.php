@@ -349,16 +349,7 @@ class DocumentController extends Controller
                                 if (($prevF['type'] ?? '') === 'table') {
                                     $tRows = $metadata[$prevF['name']] ?? [];
                                     if (is_array($tRows)) {
-                                        foreach ($tRows as $tRow) {
-                                            if (is_array($tRow)) {
-                                                foreach ($tRow as $colName => $colVal) {
-                                                    if (preg_match('/harga|biaya|nominal|tarif|price|subtotal|total|rp/i', (string)$colName)) {
-                                                        $cNum = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
-                                                        if ($cNum > 0) $calcTableSum += $cNum;
-                                                    }
-                                                }
-                                            }
-                                        }
+                                        $calcTableSum += $this->calculateDynamicTableSum($tRows);
                                     }
                                 }
                             }
@@ -395,22 +386,8 @@ class DocumentController extends Controller
                     if (empty($estimatedBudget)) {
                         foreach ($metadata as $mKey => $mVal) {
                             if (is_array($mVal) && !empty($mVal)) {
-                                $tableSum = 0;
-                                $hasPrice = false;
-                                foreach ($mVal as $tRow) {
-                                    if (is_array($tRow)) {
-                                        foreach ($tRow as $colName => $colVal) {
-                                            if (preg_match('/harga|biaya|nominal|tarif|price|subtotal|total/i', (string)$colName)) {
-                                                $cleanNum = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
-                                                if ($cleanNum > 0) {
-                                                    $tableSum += $cleanNum;
-                                                    $hasPrice = true;
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                if ($hasPrice && $tableSum > 0) {
+                                $tableSum = $this->calculateDynamicTableSum($mVal);
+                                if ($tableSum > 0) {
                                     $estimatedBudget = ($estimatedBudget ?? 0) + $tableSum;
                                 }
                             }
@@ -791,16 +768,7 @@ class DocumentController extends Controller
                         if (($prevF['type'] ?? '') === 'table') {
                             $tRows = $metadata[$prevF['name']] ?? [];
                             if (is_array($tRows)) {
-                                foreach ($tRows as $tRow) {
-                                    if (is_array($tRow)) {
-                                        foreach ($tRow as $colName => $colVal) {
-                                            if (preg_match('/harga|biaya|nominal|tarif|price|subtotal|total|rp/i', (string)$colName)) {
-                                                $cNum = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
-                                                if ($cNum > 0) $calcTableSum += $cNum;
-                                            }
-                                        }
-                                    }
-                                }
+                                $calcTableSum += $this->calculateDynamicTableSum($tRows);
                             }
                         }
                     }
@@ -837,22 +805,8 @@ class DocumentController extends Controller
             if (empty($estimatedBudget)) {
                 foreach ($metadata as $mKey => $mVal) {
                     if (is_array($mVal) && !empty($mVal)) {
-                        $tableSum = 0;
-                        $hasPrice = false;
-                        foreach ($mVal as $tRow) {
-                            if (is_array($tRow)) {
-                                foreach ($tRow as $colName => $colVal) {
-                                    if (preg_match('/harga|biaya|nominal|tarif|price|subtotal|total/i', (string)$colName)) {
-                                        $cleanNum = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
-                                        if ($cleanNum > 0) {
-                                            $tableSum += $cleanNum;
-                                            $hasPrice = true;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if ($hasPrice && $tableSum > 0) {
+                        $tableSum = $this->calculateDynamicTableSum($mVal);
+                        if ($tableSum > 0) {
                             $estimatedBudget = ($estimatedBudget ?? 0) + $tableSum;
                         }
                     }
@@ -1206,5 +1160,69 @@ class DocumentController extends Controller
                 }
             }
         }
+    }
+
+    /**
+     * Calculate single row total from a dynamic table row, multiplying Qty x Unit Price if both exist.
+     */
+    protected function calculateDynamicTableRowTotal(array $tRow): float
+    {
+        // 1. Check if there is an explicit subtotal/total column
+        foreach ($tRow as $colName => $colVal) {
+            if (preg_match('/(?:subtotal|total_harga|total_biaya|jumlah_harga)/i', (string)$colName)) {
+                $subVal = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
+                if ($subVal > 0) return $subVal;
+            }
+        }
+
+        // 2. Look for price and quantity columns
+        $price = 0;
+        $hasPrice = false;
+        $qty = null;
+
+        foreach ($tRow as $colName => $colVal) {
+            $cLow = strtolower(trim((string)$colName));
+            if (preg_match('/(?:harga|biaya|nominal|tarif|price|rp|satuan|perk)/i', $cLow) && !preg_match('/(?:total|subtotal)/i', $cLow)) {
+                $p = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
+                if ($p > 0) {
+                    $price = $p;
+                    $hasPrice = true;
+                }
+            } elseif (preg_match('/(?:qty|kuantitas|permintaan|unit|volume|banyak|pcs|pieces)/i', $cLow) || (preg_match('/\bjumlah\b/i', $cLow) && !preg_match('/(?:harga|biaya|nominal|tarif|rp|total)/i', $cLow))) {
+                $q = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
+                if ($q > 0) {
+                    $qty = $q;
+                }
+            }
+        }
+
+        if ($hasPrice) {
+            $multiplier = ($qty !== null && $qty > 0) ? $qty : 1;
+            return $price * $multiplier;
+        }
+
+        // 3. Fallback: check any column with total/biaya/nominal/harga
+        foreach ($tRow as $colName => $colVal) {
+            if (preg_match('/(?:harga|biaya|nominal|tarif|price|subtotal|total|rp)/i', (string)$colName)) {
+                $cNum = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
+                if ($cNum > 0) return $cNum;
+            }
+        }
+
+        return 0;
+    }
+
+    /**
+     * Calculate sum of all rows in dynamic table.
+     */
+    protected function calculateDynamicTableSum(array $rows): float
+    {
+        $sum = 0;
+        foreach ($rows as $row) {
+            if (is_array($row)) {
+                $sum += $this->calculateDynamicTableRowTotal($row);
+            }
+        }
+        return $sum;
     }
 }

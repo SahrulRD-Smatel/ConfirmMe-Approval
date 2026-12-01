@@ -36,10 +36,24 @@
                                                     </thead>
                                                     <tbody class="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
                                                         @php
+                                                            $subCol = null;
+                                                            $priceCol = null;
+                                                            $qtyCol = null;
+                                                            foreach ($cols as $c) {
+                                                                $cLow = strtolower($c);
+                                                                if (preg_match('/(?:subtotal|total_harga|total_biaya|jumlah_harga)/i', $cLow)) {
+                                                                    $subCol = $c;
+                                                                } elseif (preg_match('/(?:harga|biaya|nominal|tarif|price|rp|satuan|perk)/i', $cLow) && !preg_match('/(?:total|subtotal)/i', $cLow)) {
+                                                                    if (!$priceCol) $priceCol = $c;
+                                                                } elseif (preg_match('/(?:qty|kuantitas|permintaan|unit|volume|banyak|pcs|pieces)/i', $cLow) || (preg_match('/\bjumlah\b/i', $cLow) && !preg_match('/(?:harga|biaya|nominal|tarif|rp|total)/i', $cLow))) {
+                                                                    if (!$qtyCol) $qtyCol = $c;
+                                                                }
+                                                            }
+
                                                             $colSums = [];
                                                             $hasColSums = false;
                                                             foreach ($cols as $c) {
-                                                                if (preg_match('/harga|biaya|nominal|tarif|price|rp|total|subtotal/i', $c)) {
+                                                                if (preg_match('/harga|biaya|nominal|tarif|price|rp|total|subtotal/i', $c) || ($qtyCol && $c === $qtyCol)) {
                                                                     $colSums[$c] = 0;
                                                                     $hasColSums = true;
                                                                 } else {
@@ -48,6 +62,16 @@
                                                             }
                                                         @endphp
                                                         @foreach($fieldValue as $row)
+                                                            @php
+                                                                $rowGrand = 0;
+                                                                if ($subCol && isset($row[$subCol])) {
+                                                                    $rowGrand = (float)str_replace(['.', ',', ' '], '', (string)$row[$subCol]);
+                                                                } elseif ($priceCol && isset($row[$priceCol])) {
+                                                                    $p = (float)str_replace(['.', ',', ' '], '', (string)$row[$priceCol]);
+                                                                    $q = ($qtyCol && isset($row[$qtyCol]) && (float)str_replace(['.', ',', ' '], '', (string)$row[$qtyCol]) > 0) ? (float)str_replace(['.', ',', ' '], '', (string)$row[$qtyCol]) : 1;
+                                                                    $rowGrand = $p * $q;
+                                                                }
+                                                            @endphp
                                                             <tr>
                                                                 @foreach($cols as $col)
                                                                     @php
@@ -58,11 +82,19 @@
                                                                         if ($isValNum && preg_match('/harga|biaya|nominal|tarif|price|rp|total|subtotal/i', $col)) {
                                                                             $rawNum = (float)str_replace(['.', ','], '', (string)$cellVal);
                                                                             if (isset($colSums[$col])) {
-                                                                                $colSums[$col] += $rawNum;
+                                                                                if (!$subCol && $priceCol && $col === $priceCol && $qtyCol) {
+                                                                                    $colSums[$col] += $rowGrand;
+                                                                                } else {
+                                                                                    $colSums[$col] += $rawNum;
+                                                                                }
                                                                             }
                                                                             $cellVal = 'Rp ' . number_format($rawNum, 0, ',', '.');
                                                                         } elseif ($isValNum && preg_match('/qty|jumlah|kuantitas/i', $col)) {
-                                                                            $cellVal = number_format((float)str_replace(['.', ','], '', (string)$cellVal), 0, ',', '.');
+                                                                            $rawQty = (float)str_replace(['.', ','], '', (string)$cellVal);
+                                                                            if (isset($colSums[$col])) {
+                                                                                $colSums[$col] += $rawQty;
+                                                                            }
+                                                                            $cellVal = number_format($rawQty, 0, ',', '.');
                                                                         }
                                                                     @endphp
                                                                     <td class="px-4 py-3 whitespace-nowrap text-sm {{ ($isColNum || $isValNum) ? 'text-right font-mono' : 'text-left' }} text-gray-900 dark:text-white">{{ $cellVal }}</td>
@@ -76,7 +108,11 @@
                                                                 @foreach($cols as $cIdx => $col)
                                                                     <td class="px-4 py-3 whitespace-nowrap text-sm {{ $colSums[$col] !== null ? 'text-right font-mono text-gray-900 dark:text-white' : 'text-left text-xs uppercase tracking-wider text-gray-600 dark:text-gray-300' }}">
                                                                         @if($colSums[$col] !== null)
-                                                                            Rp {{ number_format($colSums[$col], 0, ',', '.') }}
+                                                                            @if($qtyCol && $col === $qtyCol)
+                                                                                {{ number_format($colSums[$col], 0, ',', '.') }}
+                                                                            @else
+                                                                                Rp {{ number_format($colSums[$col], 0, ',', '.') }}
+                                                                            @endif
                                                                         @elseif($cIdx === 0)
                                                                             {{ __('Total') }}
                                                                         @endif
@@ -160,17 +196,34 @@
                                                 }
                                             }
 
-                                            // Tabel berkolom harga/biaya/nominal (seperti tiket perjalanan)
+                                            // Tabel berkolom harga/biaya/nominal (seperti tiket perjalanan atau pembelian barang)
                                             if (($prevField['type'] ?? '') === 'table') {
                                                 $tRows = $document->metadata[$prevField['name']] ?? [];
                                                 if (is_array($tRows)) {
                                                     foreach ($tRows as $tRow) {
                                                         if (is_array($tRow)) {
+                                                            $subVal = 0;
+                                                            $pVal = 0;
+                                                            $qVal = null;
                                                             foreach ($tRow as $colName => $colVal) {
-                                                                if (preg_match('/harga|biaya|nominal|tarif|price|subtotal|total|rp/i', (string)$colName)) {
-                                                                    $cleanTableNum = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
-                                                                    if ($cleanTableNum > 0) {
-                                                                        $calcTableSum += $cleanTableNum;
+                                                                $cn = strtolower(trim((string)$colName));
+                                                                if (preg_match('/(?:subtotal|total_harga|total_biaya|jumlah_harga)/i', $cn)) {
+                                                                    $subVal = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
+                                                                } elseif (preg_match('/(?:harga|biaya|nominal|tarif|price|rp|satuan|perk)/i', $cn) && !preg_match('/(?:total|subtotal)/i', $cn)) {
+                                                                    $pVal = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
+                                                                } elseif (preg_match('/(?:qty|kuantitas|permintaan|unit|volume|banyak|pcs|pieces)/i', $cn) || (preg_match('/\bjumlah\b/i', $cn) && !preg_match('/(?:harga|biaya|nominal|tarif|rp|total)/i', $cn))) {
+                                                                    $qVal = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
+                                                                }
+                                                            }
+                                                            if ($subVal > 0) {
+                                                                $calcTableSum += $subVal;
+                                                            } elseif ($pVal > 0) {
+                                                                $calcTableSum += ($pVal * (($qVal !== null && $qVal > 0) ? $qVal : 1));
+                                                            } else {
+                                                                foreach ($tRow as $colName => $colVal) {
+                                                                    if (preg_match('/harga|biaya|nominal|tarif|price|subtotal|total|rp/i', (string)$colName)) {
+                                                                        $cleanTableNum = (float)str_replace(['.', ',', ' '], '', (string)$colVal);
+                                                                        if ($cleanTableNum > 0) $calcTableSum += $cleanTableNum;
                                                                     }
                                                                 }
                                                             }

@@ -227,7 +227,7 @@
                             </dd>
                         </div>
                     @endif
-                    @if((float) $document->approved_budget > 0)
+                    @if(in_array($document->status, ['approved', 'completed', 'waiting_disbursement']) && (float) $document->approved_budget > 0)
                         <div>
                             <dt class="text-sm font-medium text-gray-500 dark:text-gray-400">{{ __('Anggaran Disetujui') }}</dt>
                             <dd class="mt-1 text-sm text-success-600 dark:text-success-400 font-semibold">Rp
