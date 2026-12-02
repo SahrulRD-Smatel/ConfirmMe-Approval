@@ -139,7 +139,7 @@
                                 <div class="flex-1">
                                     <div class="flex items-center justify-between">
                                         <p class="text-sm font-medium text-gray-900 dark:text-white">
-                                            {{ $approval->approver->name }}
+                                            {{ $approval->approver?->name ?? '-' }}
                                         </p>
                                         <span
                                             class="text-xs text-gray-500">{{ $approval->action_at ? $approval->action_at->translatedFormat('d M Y H:i') . ' WIB' : '' }}</span>

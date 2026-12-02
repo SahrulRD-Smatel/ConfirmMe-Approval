@@ -49,19 +49,38 @@ class ApprovalController extends Controller
     {
         $user = auth()->user();
 
-        $approvals = DocumentApproval::where('approver_id', $user->id)
+        // Scope history and stats to non-deleted documents to prevent null document crashes
+        $baseQuery = DocumentApproval::where('approver_id', $user->id)
+            ->whereHas('document');
+
+        $search = trim((string) $request->input('search', ''));
+        $action = $request->input('action');
+
+        $approvals = (clone $baseQuery)
             ->whereIn('status', ['approved', 'rejected'])
             ->with(['document.user'])
-            ->when($request->filled('action'), function ($q) use ($request) {
-                $q->where('status', $request->action);
+            ->when($search !== '', function ($q) use ($search) {
+                $q->whereHas('document', function ($docQuery) use ($search) {
+                    $docQuery->where(function ($sub) use ($search) {
+                        $sub->where('document_number', 'like', "%{$search}%")
+                            ->orWhere('title', 'like', "%{$search}%")
+                            ->orWhereHas('user', function ($userQuery) use ($search) {
+                                $userQuery->where('name', 'like', "%{$search}%");
+                            });
+                    });
+                });
+            })
+            ->when(in_array($action, ['approved', 'rejected'], true), function ($q) use ($action) {
+                $q->where('status', $action);
             })
             ->latest('action_at')
+            ->latest('id')
             ->paginate(15)
             ->withQueryString();
 
         $stats = [
-            'approved' => DocumentApproval::where('approver_id', $user->id)->where('status', 'approved')->count(),
-            'rejected' => DocumentApproval::where('approver_id', $user->id)->where('status', 'rejected')->count(),
+            'approved' => (clone $baseQuery)->where('status', 'approved')->count(),
+            'rejected' => (clone $baseQuery)->where('status', 'rejected')->count(),
         ];
 
         return view('approvals.history', compact('approvals', 'stats'));
