@@ -155,8 +155,10 @@ class EmailNotificationService
     protected function getLastApprover(Document $document): ?User
     {
         $lastApproval = $document->approvals()
+            ->reorder()
             ->where('status', 'approved')
-            ->orderBy('approval_order', 'desc')
+            ->orderByDesc('approval_order')
+            ->orderByDesc('action_at')
             ->first();
 
         return $lastApproval ? $lastApproval->approver : null;
@@ -299,9 +301,9 @@ class EmailNotificationService
             'doc_subject' => $document->title,
             'staff_name' => $document->user->name ?? 'Unknown',
             'staff_email' => $document->user->email ?? '',
-            'next_approver_name' => $nextApprover->name ?? 'Approver',
+            'next_approver_name' => $nextApprover->name ?? __('Approver'),
             'next_approver_email' => $nextApprover->email ?? '',
-            'prev_approver_name' => $lastApprover->name ?? 'Previous Approver',
+            'prev_approver_name' => $actor?->name ?? $lastApprover?->name ?? __('Approver'),
             'amount' => 'Rp ' . number_format($displayAmount, 0, ',', '.'),
             'original_amount' => 'Rp ' . number_format($estimatedBudget, 0, ',', '.'),
             'approved_amount' => $approvedAmount ? 'Rp ' . number_format($approvedAmount, 0, ',', '.') : null,

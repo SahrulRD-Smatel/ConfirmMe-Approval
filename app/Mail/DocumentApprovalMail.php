@@ -41,8 +41,8 @@ class DocumentApprovalMail extends Mailable
         $this->actor = $actor;
         $this->templateId = $templateId;
         $this->emailSubject = $emailSubject ?: $this->getDefaultSubject();
-        $this->greeting = $greeting ?: $this->getDefaultGreeting();
-        $this->bodyContent = $bodyContent ?: $this->getDefaultBody();
+        $this->greeting = $this->formatRichText($greeting ?: $this->getDefaultGreeting());
+        $this->bodyContent = $this->formatRichText($bodyContent ?: $this->getDefaultBody());
     }
 
     /**
@@ -77,6 +77,16 @@ class DocumentApprovalMail extends Mailable
                 'previousApprovers' => $this->getPreviousApprovers(),
             ]
         );
+    }
+
+    /**
+     * Safely escape email text and convert **bold** markers into <strong> tags.
+     */
+    protected function formatRichText(string $text): string
+    {
+        $escaped = e($text);
+
+        return preg_replace('/\*\*(.+?)\*\*/s', '<strong>$1</strong>', $escaped) ?? $escaped;
     }
 
     /**
@@ -121,11 +131,11 @@ class DocumentApprovalMail extends Mailable
     protected function getActionColor(): string
     {
         return match ($this->action) {
-            'pending_approval' => '#F59E0B', // amber
-            'approved' => '#10B981', // green
-            'rejected' => '#EF4444', // red
-            'completed' => '#3B82F6', // blue
-            default => '#6B7280', // gray
+            'pending_approval' => '#82181a',
+            'approved' => '#15803d',
+            'rejected' => '#b91c1c',
+            'completed' => '#82181a',
+            default => '#4b5563',
         };
     }
 

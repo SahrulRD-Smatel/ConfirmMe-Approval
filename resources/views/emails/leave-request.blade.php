@@ -99,7 +99,7 @@
                                                 <td style="padding: 8px 0; border-bottom: 1px solid #e5e7eb;">
                                                     <span style="font-size: 13px; color: #6b7280;">{{ __('Jenis Cuti') }}:</span>
                                                     <span
-                                                        style="font-size: 14px; font-weight: 600; color: #1E40AF; float: right;">{{ $leaveRequest->type_label }}</span>
+                                                        style="font-size: 14px; font-weight: 600; color: #82181a; float: right;">{{ $leaveRequest->type_label }}</span>
                                                 </td>
                                             </tr>
                                             <tr>
@@ -120,7 +120,7 @@
                                                 <td style="padding: 8px 0; border-bottom: 1px solid #e5e7eb;">
                                                     <span style="font-size: 13px; color: #6b7280;">{{ __('Durasi') }}:</span>
                                                     <span
-                                                        style="font-size: 14px; font-weight: 700; color: #1E40AF; float: right;">{{ $leaveRequest->duration }}
+                                                        style="font-size: 14px; font-weight: 700; color: #82181a; float: right;">{{ $leaveRequest->duration }}
                                                         {{ __("hari") }}</span>
                                                 </td>
                                             </tr>
@@ -164,13 +164,13 @@
                         <tr>
                             <td style="padding: 0 40px 30px;">
                                 <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
-                                    style="background-color: #eff6ff; border-radius: 6px; border: 1px solid #bfdbfe;">
+                                    style="background-color: #f9fafb; border-radius: 6px; border: 1px solid #e5e7eb;">
                                     <tr>
                                         <td style="padding: 16px;">
                                             <p
-                                                style="margin: 0 0 8px; font-size: 13px; font-weight: 600; color: #1e40af;">
-                                                ℹ️ {{ __("Informasi Status") }}:</p>
-                                            <p style="margin: 0; font-size: 14px; color: #1e3a5f; line-height: 1.5;">
+                                                style="margin: 0 0 8px; font-size: 13px; font-weight: 600; color: #82181a;">
+                                                {{ __("Informasi Status") }}:</p>
+                                            <p style="margin: 0; font-size: 14px; color: #374151; line-height: 1.5;">
                                                 {{ __("Cuti Anda telah mendapat persetujuan atasan. Selanjutnya akan divalidasi oleh Manager HR untuk administrasi kepegawaian.") }}
                                             </p>
                                         </td>
@@ -187,7 +187,7 @@
                                 <tr>
                                     <td style="text-align: center;">
                                         <a href="{{ $leaveUrl }}" target="_blank"
-                                            style="display: inline-block; padding: 14px 40px; font-size: 15px; font-weight: 600; color: #ffffff; text-decoration: none; background-color: #1E40AF; border-radius: 6px;">
+                                            style="display: inline-block; padding: 14px 40px; font-size: 15px; font-weight: 600; color: #ffffff; text-decoration: none; background-color: #82181a; border-radius: 6px;">
                                             @if(in_array($action, ['submitted', 'pending_hr']))
                                                 {{ __("Review Pengajuan Cuti") }}
                                             @else

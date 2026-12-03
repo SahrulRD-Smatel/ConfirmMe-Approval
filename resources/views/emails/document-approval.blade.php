@@ -122,18 +122,18 @@
                                                             $budgetChanged = $financeApproval && (float) $financeApproval->approved_amount !== (float) $document->estimated_budget;
                                                         @endphp
                                                         <span
-                                                            style="font-size: 14px; font-weight: 700; float: right; {{ $budgetChanged ? 'text-decoration: line-through; color: #9ca3af;' : 'color: #1E40AF;' }}">Rp
+                                                            style="font-size: 14px; font-weight: 700; float: right; {{ $budgetChanged ? 'text-decoration: line-through; color: #9ca3af;' : 'color: #82181a;' }}">Rp
                                                             {{ number_format($document->estimated_budget, 0, ',', '.') }}</span>
                                                     </td>
                                                 </tr>
                                                 @if($budgetChanged)
                                                     <tr>
                                                         <td
-                                                            style="padding: 8px 0; border-bottom: 1px solid #e5e7eb; background-color: #fefce8;">
-                                                            <span style="font-size: 13px; color: #854d0e; font-weight: 600;">
+                                                            style="padding: 8px 0; border-bottom: 1px solid #e5e7eb; background-color: #fef2f2;">
+                                                            <span style="font-size: 13px; color: #82181a; font-weight: 600;">
                                                                 {{ __('Total Disetujui (Finance)') }}:</span>
                                                             <span
-                                                                style="font-size: 15px; font-weight: 700; color: #1E40AF; float: right;">Rp
+                                                                style="font-size: 15px; font-weight: 700; color: #82181a; float: right;">Rp
                                                                 {{ number_format($financeApproval->approved_amount, 0, ',', '.') }}</span>
                                                         </td>
                                                     </tr>
@@ -210,7 +210,7 @@
                                     <tr>
                                         <td style="text-align: center;">
                                             <a href="{{ $approvalUrl }}" target="_blank"
-                                                style="display: inline-block; padding: 14px 40px; font-size: 15px; font-weight: 600; color: #ffffff; text-decoration: none; background-color: #1E40AF; border-radius: 6px;">
+                                                style="display: inline-block; padding: 14px 40px; font-size: 15px; font-weight: 600; color: #ffffff; text-decoration: none; background-color: #82181a; border-radius: 6px;">
                                                 @if($action === 'pending_approval')
                                                     {{ __("Buka Aplikasi ConfirmMe") }}
                                                 @else

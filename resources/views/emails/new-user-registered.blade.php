@@ -16,7 +16,7 @@
 
                     {{-- Header with Logo --}}
                     <tr>
-                        <td style="padding: 30px 40px; border-bottom: 3px solid #F59E0B;">
+                        <td style="padding: 30px 40px; border-bottom: 3px solid #82181a;">
                             <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
                                 <tr>
                                     <td style="vertical-align: middle;">
@@ -39,7 +39,7 @@
                                         </table>
                                     </td>
                                     <td style="text-align: right; vertical-align: middle;">
-                                        <span style="display: inline-block; padding: 6px 14px; background-color: #F59E0B; color: #ffffff; font-size: 12px; font-weight: 600; border-radius: 20px;">
+                                        <span style="display: inline-block; padding: 6px 14px; background-color: #82181a; color: #ffffff; font-size: 12px; font-weight: 600; border-radius: 20px;">
                                             {{ __("USER BARU") }}
                                         </span>
                                     </td>
@@ -70,10 +70,10 @@
                     <tr>
                         <td style="padding: 0 40px 24px;">
                             <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
-                                style="background-color: #fffbeb; border-radius: 8px; border: 1px solid #fde68a;">
+                                style="background-color: #f9fafb; border-radius: 8px; border: 1px solid #e5e7eb;">
                                 <tr>
                                     <td style="padding: 20px;">
-                                        <p style="margin: 0 0 12px; font-size: 13px; font-weight: 700; color: #92400e; text-transform: uppercase; letter-spacing: 0.05em;">
+                                        <p style="margin: 0 0 12px; font-size: 13px; font-weight: 700; color: #82181a; text-transform: uppercase; letter-spacing: 0.05em;">
                                             {{ __("Informasi User Baru") }}
                                         </p>
                                         <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
@@ -92,7 +92,7 @@
                                             <tr>
                                                 <td style="padding: 6px 0; font-size: 14px; color: #6b7280;">Status</td>
                                                 <td style="padding: 6px 0;">
-                                                    <span style="display: inline-block; padding: 3px 10px; background-color: #fef3c7; color: #92400e; font-size: 12px; font-weight: 600; border-radius: 12px;">
+                                                    <span style="display: inline-block; padding: 3px 10px; background-color: #f3f4f6; color: #374151; font-size: 12px; font-weight: 600; border-radius: 12px;">
                                                         {{ __("Menunggu Aktivasi") }}
                                                     </span>
                                                 </td>
@@ -100,7 +100,7 @@
                                             <tr>
                                                 <td style="padding: 6px 0; font-size: 14px; color: #6b7280;">{{ __('Role') }}</td>
                                                 <td style="padding: 6px 0;">
-                                                    <span style="display: inline-block; padding: 3px 10px; background-color: #fee2e2; color: #991b1b; font-size: 12px; font-weight: 600; border-radius: 12px;">
+                                                    <span style="display: inline-block; padding: 3px 10px; background-color: #fef2f2; color: #82181a; font-size: 12px; font-weight: 600; border-radius: 12px;">
                                                         {{ __("Belum Ditugaskan") }}
                                                     </span>
                                                 </td>
@@ -116,13 +116,13 @@
                     <tr>
                         <td style="padding: 0 40px 24px;">
                             <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%"
-                                style="background-color: #f0f9ff; border-radius: 8px; border: 1px solid #bae6fd;">
+                                style="background-color: #f9fafb; border-radius: 8px; border: 1px solid #e5e7eb;">
                                 <tr>
                                     <td style="padding: 16px 20px;">
-                                        <p style="margin: 0 0 8px; font-size: 13px; font-weight: 600; color: #0369a1;">
+                                        <p style="margin: 0 0 8px; font-size: 13px; font-weight: 600; color: #82181a;">
                                             {{ __("Yang Perlu Dilakukan:") }}
                                         </p>
-                                        <p style="margin: 0; font-size: 14px; color: #0c4a6e; line-height: 1.6;">
+                                        <p style="margin: 0; font-size: 14px; color: #374151; line-height: 1.6;">
                                             {{ __("1. Buka halaman Manajemen User") }}<br>
                                             {{ __("2. Aktivasi akun user baru") }}<br>
                                             {{ __("3. Tugaskan role dan departemen yang sesuai") }}

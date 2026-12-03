@@ -115,12 +115,12 @@ class LeaveRequestMail extends Mailable
     protected function getActionColor(): string
     {
         return match ($this->action) {
-            'submitted' => '#F59E0B',   // amber
-            'tier1_approved' => '#3B82F6', // blue
-            'pending_hr' => '#F59E0B',  // amber
-            'approved' => '#10B981',    // green
-            'rejected' => '#EF4444',    // red
-            default => '#6B7280',       // gray
+            'submitted' => '#82181a',
+            'tier1_approved' => '#82181a',
+            'pending_hr' => '#82181a',
+            'approved' => '#15803d',
+            'rejected' => '#b91c1c',
+            default => '#4b5563',
         };
     }
 

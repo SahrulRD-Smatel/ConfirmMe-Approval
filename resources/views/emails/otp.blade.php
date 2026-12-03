@@ -15,7 +15,7 @@
         }
 
         .header {
-            background-color: #1E40AF;
+            background-color: #82181a;
             color: white;
             padding: 20px;
             text-align: center;
@@ -23,12 +23,12 @@
 
         .content {
             padding: 30px 20px;
-            background-color: #f8fafc;
+            background-color: #f9fafb;
         }
 
         .otp-box {
             background-color: white;
-            border: 2px dashed #1E40AF;
+            border: 2px dashed #82181a;
             padding: 20px;
             text-align: center;
             margin: 20px 0;
@@ -38,13 +38,13 @@
             font-size: 32px;
             font-weight: bold;
             letter-spacing: 8px;
-            color: #1E40AF;
+            color: #82181a;
             font-family: monospace;
         }
 
         .document-info {
             background-color: white;
-            border: 1px solid #e2e8f0;
+            border: 1px solid #e5e7eb;
             padding: 15px;
             margin: 20px 0;
         }
@@ -52,13 +52,14 @@
         .footer {
             text-align: center;
             font-size: 12px;
-            color: #666;
+            color: #6b7280;
             padding: 20px;
         }
 
         .warning {
-            background-color: #FEF3C7;
-            border-left: 4px solid #D97706;
+            background-color: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-left: 4px solid #82181a;
             padding: 10px 15px;
             margin: 20px 0;
         }
@@ -96,7 +97,7 @@
                 @endphp
                 @if($financeApprovalOtp && (float) $financeApprovalOtp->approved_amount !== (float) $document->estimated_budget)
                     <p><strong>{{ __("Nominal Pengajuan") }}:</strong> <s>Rp {{ number_format($document->estimated_budget, 0, ',', '.') }}</s></p>
-                    <p><strong>{{ __("Nominal Disetujui Finance") }}:</strong> <span style="color: #1E40AF; font-weight: bold;">Rp {{ number_format($financeApprovalOtp->approved_amount, 0, ',', '.') }}</span></p>
+                    <p><strong>{{ __("Nominal Disetujui Finance") }}:</strong> <span style="color: #82181a; font-weight: bold;">Rp {{ number_format($financeApprovalOtp->approved_amount, 0, ',', '.') }}</span></p>
                 @else
                     <p><strong>{{ __("Nominal") }}:</strong> Rp {{ number_format($document->estimated_budget, 0, ',', '.') }}</p>
                 @endif

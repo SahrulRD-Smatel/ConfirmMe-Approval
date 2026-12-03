@@ -83,11 +83,11 @@ class EmailTemplateSeeder extends Seeder
                     'zh' => '[ConfirmMe] PO最终审批: {{doc_id}}',
                     'ja' => '[ConfirmMe] PO最終承認: {{doc_id}}',
                 ],
-                'greeting' => 'Yth. Bpk **Kromo Semitro** ,',
+                'greeting' => 'Yth. {{next_approver_name}},',
                 'greeting_translations' => [
-                    'en' => 'Dear Mr. **Kromo Semitro**,',
-                    'zh' => '尊敬的 **Kromo Semitro** 先生，',
-                    'ja' => '**Kromo Semitro** 様',
+                    'en' => 'Dear {{next_approver_name}},',
+                    'zh' => '尊敬的 {{next_approver_name}}，',
+                    'ja' => '{{next_approver_name}} 様',
                 ],
                 'body' => 'Dokumen PO senilai **{{amount}}** telah diverifikasi lengkap oleh Finance dan siap untuk persetujuan akhir.',
                 'body_translations' => [
@@ -123,11 +123,11 @@ class EmailTemplateSeeder extends Seeder
                     'zh' => '恭喜 {{staff_name}}，',
                     'ja' => 'おめでとうございます {{staff_name}} 様',
                 ],
-                'body' => 'PO Anda telah disetujui final oleh **Bpk. Kromo Semitro**. Silakan cek lampiran untuk dokumen ber-QR Code.',
+                'body' => 'PO Anda telah disetujui final oleh **{{prev_approver_name}}**. Silakan cek lampiran untuk dokumen ber-QR Code.',
                 'body_translations' => [
-                    'en' => 'Your PO has been given final approval by **Mr. Kromo Semitro**. Please check the attachment for the QR Code document.',
-                    'zh' => '您的PO已获得 **Kromo Semitro** 先生的最终批准。请查看附件中的二维码文件。',
-                    'ja' => 'あなたのPOは **Kromo Semitro** 様により最終承認されました。QRコード付き文書を添付ファイルでご確認ください。',
+                    'en' => 'Your PO has been given final approval by **{{prev_approver_name}}**. Please check the attachment for the QR Code document.',
+                    'zh' => '您的PO已获得 **{{prev_approver_name}}** 的最终批准。请查看附件中的二维码文件。',
+                    'ja' => 'あなたのPOは **{{prev_approver_name}}** 様により最終承認されました。QRコード付き文書を添付ファイルでご確認ください。',
                 ],
                 'to_config' => ['type' => 'requester'],
                 'cc_config' => [
@@ -207,11 +207,11 @@ class EmailTemplateSeeder extends Seeder
                     'zh' => '[ConfirmMe] 贷款最终审批: {{staff_name}}',
                     'ja' => '[ConfirmMe] ローン最終承認: {{staff_name}}',
                 ],
-                'greeting' => 'Yth. Bpk **Kromo Semitro** ,',
+                'greeting' => 'Yth. {{next_approver_name}},',
                 'greeting_translations' => [
-                    'en' => 'Dear Mr. **Kromo Semitro**,',
-                    'zh' => '尊敬的 **Kromo Semitro** 先生，',
-                    'ja' => '**Kromo Semitro** 様',
+                    'en' => 'Dear {{next_approver_name}},',
+                    'zh' => '尊敬的 {{next_approver_name}}，',
+                    'ja' => '{{next_approver_name}} 様',
                 ],
                 'body' => 'Permohonan pinjaman {{staff_name}} telah disetujui oleh Direktur HR dan Finance. Mohon keputusan akhir Anda.',
                 'body_translations' => [
@@ -270,11 +270,11 @@ class EmailTemplateSeeder extends Seeder
                     'zh' => '[ConfirmMe] 发票最终审批: {{doc_id}}',
                     'ja' => '[ConfirmMe] 請求書最終承認: {{doc_id}}',
                 ],
-                'greeting' => 'Yth. Bpk **Kromo Semitro** ,',
+                'greeting' => 'Yth. {{next_approver_name}},',
                 'greeting_translations' => [
-                    'en' => 'Dear Mr. **Kromo Semitro**,',
-                    'zh' => '尊敬的 **Kromo Semitro** 先生，',
-                    'ja' => '**Kromo Semitro** 様',
+                    'en' => 'Dear {{next_approver_name}},',
+                    'zh' => '尊敬的 {{next_approver_name}}，',
+                    'ja' => '{{next_approver_name}} 様',
                 ],
                 'body' => 'Invoice **{{doc_id}}** senilai **{{amount}}** telah diverifikasi oleh Finance dan Direktur. Mohon persetujuan akhir Anda.',
                 'body_translations' => [
@@ -328,6 +328,6 @@ class EmailTemplateSeeder extends Seeder
             );
         }
 
-        $this->command->info('Email templates seeded successfully!');
+        $this->command?->info('Email templates seeded successfully!');
     }
 }

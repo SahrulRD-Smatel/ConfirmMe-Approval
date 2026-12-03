@@ -44,7 +44,7 @@ return [
         'po_presiden' => [
             'id' => 'EML-03',
             'subject' => '[ConfirmMe] Final Approval PO: {{doc_id}}',
-            'greeting' => 'Yth. Bpk **Kromo Semitro** ,',
+            'greeting' => 'Yth. {{next_approver_name}},',
             'body' => 'Dokumen PO senilai **{{amount}}** telah diverifikasi lengkap oleh Finance dan siap untuk persetujuan akhir.',
         ],
 
@@ -57,7 +57,7 @@ return [
             'id' => 'EML-04',
             'subject' => '[ConfirmMe] PO {{doc_id}} APPROVED - Final',
             'greeting' => 'Selamat {{staff_name}},',
-            'body' => 'PO Anda telah disetujui final oleh **Bpk. Kromo Semitro**. Silakan cek lampiran untuk dokumen ber-QR Code.',
+            'body' => 'PO Anda telah disetujui final oleh **{{prev_approver_name}}**. Silakan cek lampiran untuk dokumen ber-QR Code.',
         ],
 
         /*
@@ -92,7 +92,7 @@ return [
         'loan_presiden' => [
             'id' => 'EML-07',
             'subject' => '[ConfirmMe] Final Approval Loan: {{staff_name}}',
-            'greeting' => 'Yth. Bpk **Kromo Semitro** ,',
+            'greeting' => 'Yth. {{next_approver_name}},',
             'body' => 'Permohonan pinjaman {{staff_name}} telah disetujui oleh Direktur HR dan Finance. Mohon keputusan akhir Anda.',
         ],
 
@@ -147,12 +147,12 @@ return [
     */
     'special_recipients' => [
         'presiden_direktur' => [
-            'name' => 'Kromo Semitro',
-            'email' => env('PRESIDEN_EMAIL', 'karsinem.k.semitro@gmail.com'),
+            'name' => null,
+            'email' => env('PRESIDEN_EMAIL', null),
         ],
         'finance_director' => [
-            'name' => 'Fajar Trimuri',
-            'email' => env('FINANCE_DIRECTOR_EMAIL', 'fajar.trimuri@infosolusindo.co.id'),
+            'name' => null,
+            'email' => env('FINANCE_DIRECTOR_EMAIL', null),
         ],
     ],
 
