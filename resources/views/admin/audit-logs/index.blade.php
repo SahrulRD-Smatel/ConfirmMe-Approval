@@ -92,7 +92,11 @@
                                 {{ $log->target_summary }}
                             </td>
                             <td class="max-w-xs px-4 py-3.5 text-xs leading-5 text-gray-600 dark:text-gray-300">
-                                {{ $log->change_summary }}
+                                @if(empty($log->change_items))
+                                    <span class="italic text-gray-400 dark:text-gray-500">{{ $log->change_summary }}</span>
+                                @else
+                                    {{ $log->change_summary }}
+                                @endif
                             </td>
                             <td class="whitespace-nowrap px-4 py-3.5 text-xs text-gray-500 dark:text-gray-400">
                                 {{ $log->ip_address ?? '-' }}

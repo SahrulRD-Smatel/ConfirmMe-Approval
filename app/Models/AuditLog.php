@@ -471,6 +471,10 @@ class AuditLog extends Model
     {
         $items = $this->change_items;
         if (empty($items)) {
+            if (!in_array((string) $this->event, ['login', 'logout'], true)) {
+                return __('Detail tidak direkam (log lama)');
+            }
+
             return '-';
         }
 

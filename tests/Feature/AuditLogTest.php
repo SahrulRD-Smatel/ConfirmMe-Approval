@@ -311,6 +311,13 @@ class AuditLogTest extends TestCase
             ->assertOk()
             ->assertSee('Admin Audit');
 
+        // Legacy empty update log shows honest fallback label in summary & index table
+        $this->assertSame('Detail tidak direkam (log lama)', $legacyLog->change_summary);
+        $this->actingAs($this->admin)
+            ->get(route('admin.audit-logs.index', ['event' => 'updated']))
+            ->assertOk()
+            ->assertSee('Detail tidak direkam (log lama)');
+
         // Detail page (new log + legacy log)
         $this->actingAs($this->admin)
             ->get(route('admin.audit-logs.show', $failedLog))
