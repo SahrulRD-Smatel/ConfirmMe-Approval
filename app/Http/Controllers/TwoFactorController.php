@@ -5,53 +5,61 @@ namespace App\Http\Controllers;
 use App\Models\Document;
 use App\Models\User;
 use App\Services\TotpService;
+use Carbon\Carbon;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
-use Carbon\Carbon;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 
 class TwoFactorController extends Controller
 {
+    private const OTP_TTL_MINUTES = 10;
+    private const OTP_RESEND_COOLDOWN_SECONDS = 60;
+    private const OTP_MAX_ATTEMPTS = 5;
+    private const OTP_LOCKOUT_SECONDS = 300;
+    private const SMTP_TIMEOUT_SECONDS = 5;
+
     /**
      * Show 2FA verification page for approval
      */
     public function show(Request $request, Document $document)
     {
+        if ($redirect = $this->ensureAuthorizedForDocument($document)) {
+            return $redirect;
+        }
+
         $user = auth()->user();
-
-        // Check if 2FA is required for this approval
-        if (!self::isRequired($document)) {
-            return redirect()->route('approvals.index')
-                ->with('error', __('Verifikasi 2FA tidak diperlukan untuk pengguna ini.'));
-        }
-
-        // Check if user is the current approver
-        if ((int) $document->current_approver_id !== (int) $user->id) {
-            return redirect()->route('approvals.index')
-                ->with('error', __('Anda bukan approver saat ini untuk dokumen ini atau dokumen sudah di-approve.'));
-        }
-
         $useTotp = $user->can('use-2fa-authenticator') && $user->hasTwoFactorEnabled();
-        $debugOtp = null;
+        $otpRemainingSeconds = 0;
+        $emailSendFailed = false;
 
         if (!$useTotp) {
-            // Only generate and send Email OTP if one doesn't already exist in cache
-            $cacheKey = "2fa_otp_{$user->id}_{$document->id}";
-            $existingOtp = Cache::get($cacheKey);
+            $payload = $this->getActiveOtpPayload($user, $document);
 
-            if (!$existingOtp) {
-                $otp = $this->generateAndSendOtp($user, $document);
+            if (!$payload) {
+                $result = $this->generateAndSendOtp($user, $document);
+                if ($result['sent']) {
+                    $otpRemainingSeconds = max(0, $result['expires_at'] - Carbon::now()->timestamp);
+                } else {
+                    $emailSendFailed = true;
+                }
             } else {
-                $otp = $existingOtp;
+                $otpRemainingSeconds = max(0, (int) $payload['expires_at'] - Carbon::now()->timestamp);
             }
-
-            $debugOtp = config('app.debug') ? $otp : null;
         }
 
-        return view('auth.verify-2fa', compact('document', 'debugOtp', 'useTotp'));
+        $resendCooldownSeconds = $this->getResendCooldownSeconds($user, $document);
+
+        return view('auth.verify-2fa', compact(
+            'document',
+            'useTotp',
+            'otpRemainingSeconds',
+            'resendCooldownSeconds',
+            'emailSendFailed'
+        ));
     }
 
     /**
@@ -59,11 +67,25 @@ class TwoFactorController extends Controller
      */
     public function verify(Request $request, Document $document)
     {
+        if ($redirect = $this->ensureAuthorizedForDocument($document)) {
+            return $redirect;
+        }
+
         $validated = $request->validate([
             'otp' => 'required|string',
         ]);
 
         $user = auth()->user();
+        $verifyRateKey = $this->verifyRateLimitKey($user, $document);
+
+        if (RateLimiter::tooManyAttempts($verifyRateKey, self::OTP_MAX_ATTEMPTS)) {
+            $seconds = RateLimiter::availableIn($verifyRateKey);
+
+            return back()->withErrors([
+                'otp' => __('Terlalu banyak percobaan salah. Silakan tunggu :seconds detik sebelum mencoba lagi.', ['seconds' => $seconds]),
+            ]);
+        }
+
         $inputCode = trim(str_replace([' ', '-'], '', $validated['otp']));
         $isValid = false;
 
@@ -76,7 +98,9 @@ class TwoFactorController extends Controller
             // 2. Or verify via Recovery Code
             if (!$isValid && !empty($user->two_factor_recovery_codes) && is_array($user->two_factor_recovery_codes)) {
                 $recoveryCodes = $user->two_factor_recovery_codes;
-                $formattedInput = substr($inputCode, 0, 5) . '-' . substr($inputCode, 5);
+                $formattedInput = strlen($inputCode) > 5
+                    ? substr($inputCode, 0, 5) . '-' . substr($inputCode, 5)
+                    : $inputCode;
                 foreach ($recoveryCodes as $idx => $rCode) {
                     $cleanR = str_replace('-', '', $rCode);
                     if (hash_equals($cleanR, $inputCode) || hash_equals($rCode, $formattedInput)) {
@@ -89,30 +113,40 @@ class TwoFactorController extends Controller
             }
 
             // 3. Fallback: Emergency Email OTP if user requested it
-            if (!$isValid) {
-                $storedOtp = $this->getStoredOtp($user, $document);
-                if ($storedOtp && hash_equals($storedOtp, $inputCode)) {
-                    $isValid = true;
-                }
-            }
-        } else {
-            // User uses Email OTP
-            $storedOtp = $this->getStoredOtp($user, $document);
-            if ($storedOtp && hash_equals($storedOtp, $inputCode)) {
+            if (!$isValid && $this->matchesStoredOtp($user, $document, $inputCode)) {
                 $isValid = true;
             }
+        } elseif ($this->matchesStoredOtp($user, $document, $inputCode)) {
+            $isValid = true;
         }
 
-        Log::info("2FA Verify: User {$user->id}, Doc {$document->id}, Code: {$inputCode}, Valid: " . ($isValid ? 'YES' : 'NO'));
+        Log::info('2FA Verify attempt', [
+            'user_id' => $user->id,
+            'document_id' => $document->id,
+            'valid' => $isValid,
+        ]);
 
         if (!$isValid) {
-            Log::warning("2FA Failed: Code mismatch or expired. User {$user->id}, Doc {$document->id}");
-            return back()->withErrors(['otp' => __('Kode verifikasi tidak valid atau sudah kadaluarsa.')]);
+            RateLimiter::hit($verifyRateKey, self::OTP_LOCKOUT_SECONDS);
+            $remaining = RateLimiter::remaining($verifyRateKey, self::OTP_MAX_ATTEMPTS);
+
+            Log::warning('2FA Failed: Code mismatch or expired', [
+                'user_id' => $user->id,
+                'document_id' => $document->id,
+                'remaining_attempts' => $remaining,
+            ]);
+
+            $message = $remaining === 0
+                ? __('Terlalu banyak percobaan salah. Silakan tunggu :seconds detik sebelum mencoba lagi.', ['seconds' => RateLimiter::availableIn($verifyRateKey)])
+                : __('Kode verifikasi tidak valid atau sudah kadaluarsa.');
+
+            return back()->withErrors(['otp' => $message]);
         }
 
-        // Clear OTP & Cache
+        // Clear rate limits, OTP & Cache
+        RateLimiter::clear($verifyRateKey);
+        RateLimiter::clear($this->resendRateLimitKey($user, $document));
         $this->clearOtp($user, $document);
-        Cache::forget("2fa_otp_{$user->id}_{$document->id}");
 
         // Get pending approval data from session
         $pendingApproval = session()->get("pending_approval_{$document->id}");
@@ -131,7 +165,7 @@ class TwoFactorController extends Controller
                 \App\Models\ApprovalLog::log(
                     $document,
                     $pendingApproval['action'],
-                    "Dokumen di-{$pendingApproval['action']} oleh " . $user->name . " (dengan verifikasi 2FA)"
+                    "Dokumen di-{$pendingApproval['action']} oleh " . $user->name . ' (dengan verifikasi 2FA)'
                 );
 
                 session()->forget("pending_approval_{$document->id}");
@@ -159,34 +193,84 @@ class TwoFactorController extends Controller
      */
     public function resend(Request $request, Document $document)
     {
+        if ($redirect = $this->ensureAuthorizedForDocument($document)) {
+            return $redirect;
+        }
+
         $user = auth()->user();
-        $this->generateAndSendOtp($user, $document);
+        $resendKey = $this->resendRateLimitKey($user, $document);
+
+        if (RateLimiter::tooManyAttempts($resendKey, 1)) {
+            $waitSeconds = RateLimiter::availableIn($resendKey);
+
+            return back()->with('error', __('Tunggu :seconds detik sebelum mengirim ulang kode OTP.', ['seconds' => $waitSeconds]));
+        }
+
+        $result = $this->generateAndSendOtp($user, $document);
+
+        if (!$result['sent']) {
+            return back()->with('error', __('Gagal mengirim kode OTP ke email Anda. Periksa koneksi email atau gunakan Authenticator App.'));
+        }
 
         return back()->with('success', __('Kode verifikasi telah dikirim ke email Anda.'));
     }
 
     /**
-     * Generate and send OTP to user's email (non-blocking)
+     * Ensure current authenticated user requires 2FA and is the active approver of the document.
      */
-    protected function generateAndSendOtp($user, Document $document): string
+    protected function ensureAuthorizedForDocument(Document $document): ?RedirectResponse
+    {
+        $user = auth()->user();
+
+        if (!self::isRequired($document)) {
+            return redirect()->route('approvals.index')
+                ->with('error', __('Verifikasi 2FA tidak diperlukan untuk pengguna ini.'));
+        }
+
+        if (!$user || (int) $document->current_approver_id !== (int) $user->id) {
+            return redirect()->route('approvals.index')
+                ->with('error', __('Anda bukan approver saat ini untuk dokumen ini atau dokumen sudah di-approve.'));
+        }
+
+        return null;
+    }
+
+    /**
+     * Generate per-document OTP and send to user's email with bounded SMTP timeout.
+     *
+     * @return array{sent: bool, expires_at: int}
+     */
+    protected function generateAndSendOtp(User $user, Document $document): array
     {
         $otp = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        $cacheKey = "2fa_otp_{$user->id}_{$document->id}";
-        $expiresAt = Carbon::now()->addMinutes(10);
+        $now = Carbon::now();
+        $expiresAt = $now->copy()->addMinutes(self::OTP_TTL_MINUTES);
 
-        Cache::put($cacheKey, $otp, $expiresAt);
+        $payload = [
+            'hash' => $this->hashOtp($otp),
+            'expires_at' => $expiresAt->timestamp,
+            'sent_at' => $now->timestamp,
+        ];
 
-        DB::table('users')->where('id', $user->id)->update([
-            'otp_code' => $otp,
-            'otp_expires_at' => $expiresAt,
+        Cache::put($this->otpCacheKey($user, $document), $payload, $expiresAt);
+        session()->put($this->otpSessionKey($document), $payload);
+
+        Log::info('2FA OTP Generated', [
+            'user_id' => $user->id,
+            'document_id' => $document->id,
+            'expires_at' => $expiresAt->toIso8601String(),
         ]);
 
-        Log::info("2FA OTP Generated: User {$user->id}, Doc {$document->id}, OTP: {$otp}, Expires: {$expiresAt}");
+        $sent = false;
+        $previousTimeout = config('mail.mailers.smtp.timeout');
+        $mailerRoot = Mail::getFacadeRoot();
+        $canPurgeSmtp = config('mail.default') === 'smtp' && is_object($mailerRoot) && method_exists($mailerRoot, 'purge');
 
-        // Send email non-blocking with 5s timeout
         try {
-            $previousTimeout = config('mail.mailers.smtp.timeout');
-            config(['mail.mailers.smtp.timeout' => 5]);
+            config(['mail.mailers.smtp.timeout' => self::SMTP_TIMEOUT_SECONDS]);
+            if ($canPurgeSmtp) {
+                $mailerRoot->purge('smtp');
+            }
 
             Mail::send('emails.otp', [
                 'user' => $user,
@@ -197,48 +281,128 @@ class TwoFactorController extends Controller
                     ->subject(__('Kode Verifikasi OTP') . ' - ConfirmMe');
             });
 
+            $sent = true;
+        } catch (\Throwable $e) {
+            Log::error('Failed to send OTP email', [
+                'user_id' => $user->id,
+                'document_id' => $document->id,
+                'error' => $e->getMessage(),
+            ]);
+        } finally {
             config(['mail.mailers.smtp.timeout' => $previousTimeout]);
-        } catch (\Exception $e) {
-            Log::error('Failed to send OTP email: ' . $e->getMessage());
+            if ($canPurgeSmtp) {
+                $mailerRoot->purge('smtp');
+            }
         }
 
-        return $otp;
+        if ($sent) {
+            RateLimiter::hit($this->resendRateLimitKey($user, $document), self::OTP_RESEND_COOLDOWN_SECONDS);
+        } else {
+            // Do not keep an undelivered OTP locked in cache if SMTP failed
+            $this->clearOtp($user, $document);
+            RateLimiter::clear($this->resendRateLimitKey($user, $document));
+        }
+
+        return [
+            'sent' => $sent,
+            'expires_at' => $expiresAt->timestamp,
+        ];
     }
 
     /**
-     * Get stored OTP - tries cache first, then database fallback
+     * Retrieve active non-expired per-document OTP payload from cache or session.
+     *
+     * @return array{hash: string, expires_at: int, sent_at: int}|null
      */
-    protected function getStoredOtp($user, Document $document): ?string
+    protected function getActiveOtpPayload(User $user, Document $document): ?array
     {
-        $cacheKey = "2fa_otp_{$user->id}_{$document->id}";
+        $cached = Cache::get($this->otpCacheKey($user, $document));
+        $payload = $cached ?: session()->get($this->otpSessionKey($document));
 
-        $cachedOtp = Cache::get($cacheKey);
-        if ($cachedOtp) {
-            return $cachedOtp;
+        if (is_string($payload) && $payload !== '') {
+            return [
+                'hash' => $this->hashOtp($payload),
+                'expires_at' => Carbon::now()->addMinutes(self::OTP_TTL_MINUTES)->timestamp,
+                'sent_at' => Carbon::now()->timestamp,
+            ];
         }
 
-        $dbUser = DB::table('users')
-            ->where('id', $user->id)
-            ->whereNotNull('otp_code')
-            ->where('otp_expires_at', '>', Carbon::now())
-            ->first();
-
-        if ($dbUser && $dbUser->otp_code) {
-            return $dbUser->otp_code;
+        if (!is_array($payload) || empty($payload['hash']) || empty($payload['expires_at'])) {
+            return null;
         }
 
-        return null;
+        if ((int) $payload['expires_at'] <= Carbon::now()->timestamp) {
+            $this->clearOtp($user, $document);
+
+            return null;
+        }
+
+        return $payload;
     }
 
     /**
-     * Clear OTP from both cache and database
+     * Validate a user-submitted OTP code against the active per-document payload.
      */
-    protected function clearOtp($user, Document $document): void
+    protected function matchesStoredOtp(User $user, Document $document, string $inputCode): bool
     {
+        if ($inputCode === '' || !ctype_digit($inputCode) || strlen($inputCode) !== 6) {
+            return false;
+        }
+
+        $payload = $this->getActiveOtpPayload($user, $document);
+        if (!$payload) {
+            return false;
+        }
+
+        return hash_equals((string) $payload['hash'], $this->hashOtp($inputCode));
+    }
+
+    /**
+     * Clear OTP from cache, session, and any legacy user table columns.
+     */
+    protected function clearOtp(User $user, Document $document): void
+    {
+        Cache::forget($this->otpCacheKey($user, $document));
+        session()->forget($this->otpSessionKey($document));
+
         DB::table('users')->where('id', $user->id)->update([
             'otp_code' => null,
             'otp_expires_at' => null,
         ]);
+    }
+
+    protected function getResendCooldownSeconds(User $user, Document $document): int
+    {
+        $resendKey = $this->resendRateLimitKey($user, $document);
+
+        return RateLimiter::tooManyAttempts($resendKey, 1)
+            ? max(0, (int) RateLimiter::availableIn($resendKey))
+            : 0;
+    }
+
+    private function hashOtp(string $otp): string
+    {
+        return hash_hmac('sha256', $otp, (string) config('app.key'));
+    }
+
+    private function otpCacheKey(User $user, Document $document): string
+    {
+        return "2fa_otp_{$user->id}_{$document->id}";
+    }
+
+    private function otpSessionKey(Document $document): string
+    {
+        return "2fa_otp_state_{$document->id}";
+    }
+
+    private function verifyRateLimitKey(User $user, Document $document): string
+    {
+        return "2fa_verify_attempts:{$user->id}:{$document->id}";
+    }
+
+    private function resendRateLimitKey(User $user, Document $document): string
+    {
+        return "2fa_resend_cooldown:{$user->id}:{$document->id}";
     }
 
     /**

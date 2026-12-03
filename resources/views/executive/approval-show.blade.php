@@ -19,16 +19,19 @@
                 </h1>
             </div>
             @php
+                $isPoInternal = $document->approval_type === 'po' && $document->po_category === 'internal';
+                $effectiveType = $isPoInternal ? 'po_internal' : $document->approval_type;
                 $typeColors = [
                     'po' => 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
-                    'invoice' => 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200',
-                    'loan' => 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200',
+                    'po_internal' => 'bg-primary-100 text-primary-800 dark:bg-primary-900/40 dark:text-primary-300',
+                    'invoice' => 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
+                    'loan' => 'bg-gray-200 text-gray-800 dark:bg-gray-700 dark:text-gray-200',
                 ];
-                $typeLabels = ['po' => 'Purchase Order', 'invoice' => 'Invoice', 'loan' => 'Employee Loan'];
+                $typeLabels = ['po' => 'Purchase Order', 'po_internal' => 'PO Internal', 'invoice' => 'Invoice', 'loan' => 'Employee Loan'];
             @endphp
             <span
-                class="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold {{ $typeColors[$document->approval_type] ?? 'bg-gray-100 text-gray-800' }}">
-                {{ $typeLabels[$document->approval_type] ?? ucfirst($document->approval_type) }}
+                class="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold {{ $typeColors[$effectiveType] ?? 'bg-gray-100 text-gray-800' }}">
+                {{ $typeLabels[$effectiveType] ?? ucfirst($document->approval_type) }}
             </span>
         </div>
     </x-slot>
@@ -64,7 +67,7 @@
                             @php
                                 $priorityColors = [
                                     'urgent' => 'bg-red-100 text-red-800',
-                                    'high' => 'bg-orange-100 text-orange-800',
+                                    'high' => 'bg-primary-100 text-primary-800',
                                     'normal' => 'bg-gray-100 text-gray-800',
                                     'low' => 'bg-blue-100 text-blue-800',
                                 ];
@@ -242,7 +245,7 @@
                             onsubmit="confirmAction(event, '{{ __('Kirim permintaan revisi dokumen ini ke pengaju?') }}', { isDanger: true, confirmText: '{{ __('Ya, Minta Revisi') }}' })">
                             @csrf
                             <button type="button" @click="showRevise = !showRevise"
-                                class="w-full flex items-center justify-center gap-2 px-4 py-2.5 border border-amber-300 dark:border-amber-700 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20 font-medium rounded-xl"
+                                class="w-full flex items-center justify-center gap-2 px-4 py-2.5 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 font-medium rounded-xl"
                                 x-show="!showRevise">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -251,8 +254,8 @@
                                 {{ __('Minta Revisi') }}
                             </button>
                             <div x-show="showRevise" x-cloak class="space-y-3">
-                                <div class="p-3 bg-amber-50 dark:bg-amber-900/20 rounded-xl border border-amber-200 dark:border-amber-800">
-                                    <p class="text-xs text-amber-800 dark:text-amber-300">
+                                <div class="p-3 bg-gray-50 dark:bg-gray-700/50 rounded-xl border border-gray-200 dark:border-gray-600">
+                                    <p class="text-xs text-gray-700 dark:text-gray-300">
                                         {{ __('Dokumen akan dikembalikan ke pengaju untuk diperbaiki sesuai catatan Anda.') }}
                                     </p>
                                 </div>
@@ -268,7 +271,7 @@
                                         {{ __('Batal') }}
                                     </button>
                                     <button type="submit"
-                                        class="flex-1 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-medium rounded-xl">
+                                        class="flex-1 px-4 py-2 bg-primary-700 hover:bg-primary-800 text-white font-medium rounded-xl">
                                         {{ __('Konfirmasi Revisi') }}
                                     </button>
                                 </div>

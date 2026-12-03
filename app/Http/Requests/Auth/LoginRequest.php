@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\AuditLog;
+use App\Models\User;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
@@ -44,6 +46,14 @@ class LoginRequest extends FormRequest
         if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
             RateLimiter::hit($this->throttleKey());
 
+            $email = (string) $this->input('email');
+            $matchedUser = User::where('email', $email)->first();
+            AuditLog::log('login_failed', $matchedUser, [], [
+                '_target' => $matchedUser ? "{$matchedUser->name} ({$email})" : $email,
+                'email' => $email,
+                'reason' => 'invalid_credentials',
+            ]);
+
             throw ValidationException::withMessages([
                 'email' => trans('auth.failed'),
             ]);
@@ -52,6 +62,12 @@ class LoginRequest extends FormRequest
         // Block login for inactive users
         $user = Auth::user();
         if (!$user->is_active) {
+            AuditLog::log('login_failed', $user, [], [
+                '_target' => "{$user->name} ({$user->email})",
+                'email' => $user->email,
+                'reason' => 'inactive_account',
+            ]);
+
             Auth::logout();
 
             RateLimiter::hit($this->throttleKey());

@@ -12,6 +12,7 @@
                 </p>
             </div>
             <div class="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+                @can('view-reports')
                 <div class="flex items-center gap-2">
                     <a href="{{ route('reports.index') }}" class="inline-flex items-center px-4 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 hover:text-primary-600 dark:hover:text-primary-400 transition-colors shadow-sm">
                         <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -20,6 +21,7 @@
                         {{ __('Laporan & Statistik') }}
                     </a>
                 </div>
+                @endcan
                 <span class="inline-flex items-center px-3 py-2 rounded-xl text-sm font-semibold bg-primary-50 text-primary-700 dark:bg-primary-950/40 dark:text-primary-300 shadow-sm border border-primary-200 dark:border-primary-800">
                     <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
@@ -104,7 +106,7 @@
                         Rp {{ number_format($financeStats['loan']['value'], 0, ',', '.') }}
                     </h3>
                 </div>
-                <div class="p-2.5 bg-amber-50 dark:bg-amber-950/50 rounded-xl text-amber-600 dark:text-amber-400 shrink-0">
+                <div class="p-2.5 bg-gray-100 dark:bg-gray-700 rounded-xl text-gray-700 dark:text-gray-300 shrink-0">
                     <x-icon name="currency-dollar" class="w-5 h-5" />
                 </div>
             </div>
@@ -123,7 +125,7 @@
         <x-ui.card>
             <h3 class="mb-5 text-lg font-semibold tracking-tight text-gray-900 dark:text-white">{{ __('Pengeluaran 6 Bulan Terakhir') }}</h3>
             <div class="h-64" id="monthlyChart">
-                @if($monthlySpending->isEmpty())
+                @if($monthlySpending->isEmpty() || $monthlySpending->sum('total') <= 0)
                     <div class="flex flex-col items-center justify-center h-full text-gray-400">
                         <div class="w-12 h-12 rounded-full bg-gray-50 flex items-center justify-center mb-3">
                             <x-icon name="chart-bar" class="w-6 h-6 text-gray-300" />
@@ -170,19 +172,21 @@
                 <p class="text-sm font-semibold text-primary-600 dark:text-primary-400 mt-2">Rp {{ number_format($stats['pending_total_value'] ?? 0, 0, ',', '.') }}</p>
             </div>
 
-            <div class="bg-white dark:bg-gray-800 border-l-4 border-red-500 rounded-r-xl shadow-sm p-4 hover:shadow-md transition-shadow cursor-pointer" onclick="window.location='{{ route('executive.approvals') }}?priority=urgent'">
-                <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">{{ __('Urgent / Overdue') }}</p>
-                <div class="flex items-end gap-3 mt-1">
-                    <div class="flex items-center gap-1 text-red-600 dark:text-red-400">
-                        <x-icon name="exclamation-circle" class="w-5 h-5" />
+            <div class="bg-white dark:bg-gray-800 border-l-4 border-red-600 rounded-r-xl shadow-sm p-4 border border-gray-200 dark:border-gray-700">
+                <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">{{ __('Urgent / Overdue (>7 Hari)') }}</p>
+                <div class="flex items-center gap-4 mt-1">
+                    <a href="{{ route('executive.approvals', ['priority' => 'urgent']) }}" class="flex items-center gap-1.5 text-red-600 dark:text-red-400 hover:underline" title="{{ __('Lihat dokumen Urgent') }}">
+                        <x-icon name="x-circle" class="w-5 h-5" />
                         <span class="text-xl font-bold">{{ $stats['urgent_count'] ?? 0 }}</span>
-                    </div>
-                    <div class="flex items-center gap-1 text-orange-600 dark:text-orange-400 border-l border-gray-200 dark:border-gray-700 pl-3">
+                        <span class="text-xs font-medium">{{ __('Urgent') }}</span>
+                    </a>
+                    <a href="{{ route('executive.approvals', ['overdue' => 1]) }}" class="flex items-center gap-1.5 text-primary-700 dark:text-primary-400 border-l border-gray-200 dark:border-gray-700 pl-4 hover:underline" title="{{ __('Lihat dokumen Overdue (>7 hari)') }}">
                         <x-icon name="clock" class="w-5 h-5" />
                         <span class="text-xl font-bold">{{ $stats['overdue_count'] ?? 0 }}</span>
-                    </div>
+                        <span class="text-xs font-medium">{{ __('Overdue') }}</span>
+                    </a>
                 </div>
-                <p class="text-xs text-gray-500 mt-2">{{ __('Segera periksa dokumen prioritas tinggi') }}</p>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-2">{{ __('Klik angka untuk menyaring antrean Urgent atau Overdue (>7 hari)') }}</p>
             </div>
             
             <div class="mt-auto pt-4">
@@ -227,40 +231,55 @@
                             <tr class="hover:bg-primary-50/60 dark:hover:bg-gray-700/50">
                                 <td class="px-6 py-4 whitespace-nowrap">
                                     <div>
-                                        <div class="text-sm font-medium text-gray-900 dark:text-white">{{ $document->title }}</div>
+                                        <div class="flex items-center gap-2">
+                                            <span class="text-sm font-medium text-gray-900 dark:text-white">{{ $document->title }}</span>
+                                            @if($document->is_executive_overdue ?? false)
+                                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300">{{ __('Overdue >7h') }}</span>
+                                            @endif
+                                        </div>
                                         <div class="text-xs text-gray-500 dark:text-gray-400">{{ $document->document_number }}</div>
                                     </div>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap">
                                     @php
+                                        $isPoInternal = $document->approval_type === 'po' && $document->po_category === 'internal';
+                                        $effectiveType = $isPoInternal ? 'po_internal' : $document->approval_type;
                                         $typeColors = [
                                             'po' => 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
-                                            'invoice' => 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200',
-                                            'loan' => 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200',
-                                            'only' => 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200',
-                                            'bulk' => 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200',
+                                            'po_internal' => 'bg-primary-100 text-primary-800 dark:bg-primary-900/40 dark:text-primary-300',
+                                            'invoice' => 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
+                                            'loan' => 'bg-gray-200 text-gray-800 dark:bg-gray-700 dark:text-gray-200',
+                                            'only' => 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200',
+                                            'bulk' => 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200',
                                         ];
-                                        $typeLabels = ['po' => 'PO', 'invoice' => 'Invoice', 'loan' => __('Pinjaman'), 'only' => __('Umum'), 'bulk' => 'Bulk'];
+                                        $typeLabels = ['po' => 'PO', 'po_internal' => 'PO Internal', 'invoice' => 'Invoice', 'loan' => __('Pinjaman'), 'only' => __('Umum'), 'bulk' => 'Bulk'];
                                     @endphp
-                                    <span class="px-2 py-1 text-xs font-medium rounded-full {{ $typeColors[$document->approval_type] ?? 'bg-gray-100 text-gray-800' }}">
-                                        {{ $typeLabels[$document->approval_type] ?? ucfirst($document->approval_type) }}
+                                    <span class="px-2 py-1 text-xs font-medium rounded-full {{ $typeColors[$effectiveType] ?? 'bg-gray-100 text-gray-800' }}">
+                                        {{ $typeLabels[$effectiveType] ?? ucfirst($document->approval_type) }}
                                     </span>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
                                     {{ $document->department ?? '-' }}
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
-                                    @if($document->approval_type === 'loan' && isset($document->metadata['loan_amount']))
-                                        Rp {{ number_format($document->metadata['loan_amount'], 0, ',', '.') }}
-                                    @else
-                                        Rp {{ number_format($document->estimated_budget ?? 0, 0, ',', '.') }}
-                                    @endif
+                                    @php
+                                        $financeApprovalDash = $document->approvals
+                                            ->where('approver_role', 'finance')
+                                            ->where('status', 'approved')
+                                            ->first(fn ($a) => $a->approved_amount !== null);
+                                        $dashAmount = $financeApprovalDash
+                                            ? (float) $financeApprovalDash->approved_amount
+                                            : (($document->approval_type === 'loan' && isset($document->metadata['loan_amount']))
+                                                ? (float) $document->metadata['loan_amount']
+                                                : (float) ($document->estimated_budget ?? 0));
+                                    @endphp
+                                    Rp {{ number_format($dashAmount, 0, ',', '.') }}
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap">
                                     @php
                                         $priorityColors = [
                                             'urgent' => 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
-                                            'high' => 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200',
+                                            'high' => 'bg-primary-100 text-primary-800 dark:bg-primary-900/40 dark:text-primary-300',
                                             'normal' => 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200',
                                             'low' => 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
                                         ];
@@ -287,13 +306,13 @@
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             // Monthly Spending Chart
-            @if(!$monthlySpending->isEmpty())
+            @if(!$monthlySpending->isEmpty() && $monthlySpending->sum('total') > 0)
             const spendingCtx = document.getElementById('spendingChart');
             if (spendingCtx) {
                 new Chart(spendingCtx, {
                     type: 'line',
                     data: {
-                        labels: {!! json_encode($monthlySpending->map(fn($m) => $m->month . '/' . $m->year)) !!},
+                        labels: {!! json_encode($monthlySpending->map(fn($m) => $m->label ?? sprintf('%02d/%04d', $m->month, $m->year))) !!},
                         datasets: [{
                             label: '{{ __('Total Pengeluaran') }}',
                             data: {!! json_encode($monthlySpending->pluck('total')) !!},
@@ -343,10 +362,10 @@
                             backgroundColor: [
                                 'rgb(153, 27, 27)',
                                 'rgb(37, 99, 235)',
-                                'rgb(16, 185, 129)',
-                                'rgb(217, 119, 6)',
+                                'rgb(22, 163, 74)',
                                 'rgb(75, 85, 99)',
-                                'rgb(14, 165, 233)'
+                                'rgb(185, 28, 28)',
+                                'rgb(107, 114, 128)'
                             ]
                         }]
                     },

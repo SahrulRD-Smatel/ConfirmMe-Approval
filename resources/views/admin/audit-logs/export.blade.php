@@ -66,11 +66,14 @@
             font-size: 9px;
             font-weight: bold;
             text-transform: uppercase;
+            background: #f3f4f6;
+            color: #374151;
         }
 
-        .event-created { background: #dcfce7; color: #166534; }
-        .event-updated { background: #dbeafe; color: #1e40af; }
-        .event-deleted { background: #fee2e2; color: #991b1b; }
+        .event-created, .event-activated, .event-login, .event-restored { background: #dcfce7; color: #166534; }
+        .event-updated, .event-duplicated, .event-attendance_imported { background: #dbeafe; color: #1e40af; }
+        .event-deleted, .event-deactivated, .event-login_failed { background: #fee2e2; color: #991b1b; }
+        .event-reset, .event-password_reset { background: #fef3c7; color: #92400e; }
         .event-approved { background: #dcfce7; color: #166534; }
         .event-rejected { background: #fee2e2; color: #991b1b; }
         .event-submitted { background: #fef3c7; color: #92400e; }
@@ -119,17 +122,17 @@
     </div>
     
     <div class="meta">
-        <p>{{ __('Tanggal Cetak') }}: {{ now()->format('d M Y H:i') }} | {{ __('Dicetak Oleh') }}: System</p>
+        <p>{{ __('Tanggal Cetak') }}: {{ now()->format('d M Y H:i') }} | {{ __('Dicetak Oleh') }}: {{ $printedBy ?? 'System' }}</p>
     </div>
 
     <table>
         <thead>
             <tr>
-                <th style="width: 15%;">{{ __('Waktu') }}</th>
+                <th style="width: 14%;">{{ __('Waktu') }}</th>
                 <th style="width: 12%;">{{ __('Event') }}</th>
                 <th style="width: 15%;">{{ __('User') }}</th>
-                <th style="width: 20%;">{{ __('Model') }}</th>
-                <th style="width: 38%;">{{ __('Deskripsi') }}</th>
+                <th style="width: 22%;">{{ __('Target / Objek') }}</th>
+                <th style="width: 37%;">{{ __('Rincian Perubahan') }}</th>
             </tr>
         </thead>
         <tbody>
@@ -137,11 +140,11 @@
                 <tr>
                     <td>{{ $log->created_at->format('d/m/Y H:i:s') }}</td>
                     <td>
-                        <span class="event-badge event-{{ $log->event }}">{{ $log->event }}</span>
+                        <span class="event-badge event-{{ $log->event }}">{{ $log->event_label }}</span>
                     </td>
-                    <td><strong style="color: #111827;">{{ $log->user->name ?? 'System' }}</strong></td>
-                    <td>{{ class_basename($log->auditable_type) }} #{{ $log->auditable_id }}</td>
-                    <td>{{ Str::limit($log->description ?? '-', 80) }}</td>
+                    <td><strong style="color: #111827;">{{ $log->actor_name }}</strong></td>
+                    <td>{{ $log->target_summary }}</td>
+                    <td>{{ Str::limit($log->change_summary, 140) }}</td>
                 </tr>
             @empty
                 <tr>
@@ -152,9 +155,9 @@
     </table>
 
     <div class="footer">
-        <p>{{ __('Total') }}: {{ $logs->count() }} {{ __('log entries') }}</p>
+        <p>{{ __('Total') }}: {{ $logs->count() }} {{ __('log entries') }}@if($isTruncated ?? false) ({{ __('dari total :count catatan — gunakan filter untuk menyaring lebih spesifik', ['count' => number_format($totalCount ?? $logs->count())]) }})@endif</p>
         <p>{{ __('Dokumen ini digenerate secara otomatis oleh sistem ConfirmMe') }}</p>
-        <p>Ac {{ date('Y') }} PT. Info Solusindo Data Utama</p>
+        <p>&copy; {{ date('Y') }} PT. Info Solusindo Data Utama</p>
     </div>
 </body>
 

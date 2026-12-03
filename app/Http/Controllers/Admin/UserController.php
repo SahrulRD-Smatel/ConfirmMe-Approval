@@ -79,11 +79,31 @@ class UserController extends Controller
         ]);
 
         $user->assignRole($validated['role']);
+        $user->refresh();
 
-        AuditLog::log('created', $user);
+        AuditLog::log('created', $user, [], $this->snapshot($user));
 
         return redirect()->route('admin.users.index')
             ->with('success', 'User berhasil dibuat!');
+    }
+
+    /**
+     * Capture auditable user profile and role fields (excluding credentials).
+     *
+     * @return array<string, mixed>
+     */
+    private function snapshot(User $user): array
+    {
+        return [
+            'name' => $user->name,
+            'email' => $user->email,
+            'employee_id' => $user->employee_id,
+            'department' => $user->department,
+            'position' => $user->position,
+            'phone' => $user->phone,
+            'role' => $user->roles()->pluck('name')->sort()->implode(', ') ?: null,
+            'is_active' => (bool) $user->is_active,
+        ];
     }
 
     /**
@@ -120,6 +140,8 @@ class UserController extends Controller
             'role' => 'required|exists:roles,name',
         ]);
 
+        $before = $this->snapshot($user);
+
         $user->update([
             'name' => $validated['name'],
             'email' => $validated['email'],
@@ -129,13 +151,23 @@ class UserController extends Controller
             'phone' => $validated['phone'],
         ]);
 
-        if (!empty($validated['password'])) {
+        $passwordChanged = !empty($validated['password']);
+        if ($passwordChanged) {
             $user->update(['password' => Hash::make($validated['password'])]);
         }
 
         $user->syncRoles([$validated['role']]);
+        $user->refresh();
+        $after = $this->snapshot($user);
 
-        AuditLog::log('updated', $user);
+        AuditLog::logChanges(
+            'updated',
+            $user,
+            $before,
+            $after,
+            ['_target' => "{$user->name} ({$user->email})"],
+            $passwordChanged ? ['password_changed' => true] : []
+        );
 
         return redirect()->route('admin.users.index')
             ->with('success', 'User berhasil diperbarui!');
@@ -158,7 +190,8 @@ class UserController extends Controller
             ));
         }
 
-        AuditLog::log('deleted', $user);
+        $oldValues = $this->snapshot($user);
+        AuditLog::log('deleted', $user, $oldValues, ['_target' => "{$user->name} ({$user->email})"]);
 
         $user->roles()->detach();
         $user->delete();
@@ -176,9 +209,16 @@ class UserController extends Controller
             return back()->with('error', 'Tidak dapat menonaktifkan akun sendiri!');
         }
 
-        $user->update(['is_active' => !$user->is_active]);
+        $wasActive = (bool) $user->is_active;
+        $user->update(['is_active' => !$wasActive]);
+        $isActive = (bool) $user->is_active;
 
-        AuditLog::log($user->is_active ? 'activated' : 'deactivated', $user);
+        AuditLog::log(
+            $isActive ? 'activated' : 'deactivated',
+            $user,
+            ['is_active' => $wasActive],
+            ['_target' => "{$user->name} ({$user->email})", 'is_active' => $isActive]
+        );
 
         return back()->with('success', 'Status user berhasil diubah!');
     }

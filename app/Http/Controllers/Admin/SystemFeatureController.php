@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
@@ -32,6 +33,22 @@ class SystemFeatureController extends Controller
 
         // Clear cache
         Cache::forget("system_feature_{$key}");
+
+        AuditLog::log(
+            $newState ? 'activated' : 'deactivated',
+            null,
+            [
+                'feature_key' => $feature->key,
+                'name' => $feature->name,
+                'is_active' => (bool) $feature->is_active,
+            ],
+            [
+                '_target' => "{$feature->name} ({$feature->key})",
+                'feature_key' => $feature->key,
+                'name' => $feature->name,
+                'is_active' => $newState,
+            ]
+        );
 
         $statusName = $newState ? 'diaktifkan' : 'dinonaktifkan';
         $message = "Fitur {$feature->name} berhasil {$statusName}.";

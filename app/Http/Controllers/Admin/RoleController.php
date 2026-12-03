@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use Illuminate\Http\Request;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\Models\Permission;
@@ -151,12 +152,18 @@ class RoleController extends Controller
         ]);
 
         $role = Role::create(['name' => $validated['name']]);
+        $permissions = array_values($validated['permissions'] ?? []);
 
-        if (!empty($validated['permissions'])) {
-            $role->syncPermissions($validated['permissions']);
+        if (!empty($permissions)) {
+            $role->syncPermissions($permissions);
         }
 
         app()->make(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        AuditLog::log('created', $role, [], [
+            'name' => $role->name,
+            'permissions' => $permissions,
+        ]);
 
         return redirect()->route('admin.roles.index')
             ->with('success', 'Role berhasil dibuat!');
@@ -192,10 +199,34 @@ class RoleController extends Controller
             'permissions.*' => 'exists:permissions,name',
         ]);
 
+        $oldName = $role->name;
+        $oldPermissions = $role->permissions()->pluck('name')->sort()->values()->all();
+        $newPermissions = collect($validated['permissions'] ?? [])->unique()->sort()->values()->all();
+
         $role->update(['name' => $validated['name']]);
-        $role->syncPermissions($validated['permissions'] ?? []);
+        $role->syncPermissions($newPermissions);
 
         app()->make(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $addedPermissions = array_values(array_diff($newPermissions, $oldPermissions));
+        $removedPermissions = array_values(array_diff($oldPermissions, $newPermissions));
+        $oldValues = [];
+        $newValues = ['_target' => $role->name];
+
+        if ($oldName !== $role->name) {
+            $oldValues['name'] = $oldName;
+            $newValues['name'] = $role->name;
+        }
+        if (!empty($addedPermissions)) {
+            $newValues['permissions_added'] = $addedPermissions;
+        }
+        if (!empty($removedPermissions)) {
+            $oldValues['permissions_removed'] = $removedPermissions;
+        }
+
+        if (!empty($oldValues) || count($newValues) > 1) {
+            AuditLog::log('updated', $role, $oldValues, $newValues);
+        }
 
         return redirect()->route('admin.roles.index')
             ->with('success', 'Role berhasil diperbarui!');
@@ -212,6 +243,12 @@ class RoleController extends Controller
         if (in_array($role->name, $protectedRoles)) {
             return back()->with('error', 'Role default tidak dapat dihapus!');
         }
+
+        $oldValues = [
+            'name' => $role->name,
+            'permissions' => $role->permissions()->pluck('name')->sort()->values()->all(),
+        ];
+        AuditLog::log('deleted', $role, $oldValues, ['_target' => $role->name]);
 
         $role->delete();
 

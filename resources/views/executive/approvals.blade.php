@@ -19,17 +19,18 @@
         <form method="GET" action="{{ route('executive.approvals') }}" class="flex flex-wrap items-center gap-4">
             <div class="flex-1 min-w-[150px]">
                 <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{{ __('Tipe') }}</label>
-                <select name="type" class="w-full text-sm border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded-xl focus:ring-purple-500 focus:border-purple-500">
+                <select name="type" class="w-full text-sm border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded-xl focus:ring-primary-500 focus:border-primary-500">
                     <option value="">{{ __('Semua Tipe') }}</option>
                     <option value="only" {{ request('type') == 'only' ? 'selected' : '' }}>{{ __('Dokumen Umum') }}</option>
                     <option value="po" {{ request('type') == 'po' ? 'selected' : '' }}>Purchase Order</option>
+                    <option value="po_internal" {{ request('type') == 'po_internal' ? 'selected' : '' }}>PO Internal</option>
                     <option value="invoice" {{ request('type') == 'invoice' ? 'selected' : '' }}>Invoice</option>
                     <option value="loan" {{ request('type') == 'loan' ? 'selected' : '' }}>Employee Loan</option>
                 </select>
             </div>
             <div class="flex-1 min-w-[150px]">
                 <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{{ __('Priority') }}</label>
-                <select name="priority" class="w-full text-sm border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded-xl focus:ring-purple-500 focus:border-purple-500">
+                <select name="priority" class="w-full text-sm border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded-xl focus:ring-primary-500 focus:border-primary-500">
                     <option value="">{{ __('Semua Priority') }}</option>
                     <option value="urgent" {{ request('priority') == 'urgent' ? 'selected' : '' }}>Urgent</option>
                     <option value="high" {{ request('priority') == 'high' ? 'selected' : '' }}>High</option>
@@ -39,15 +40,21 @@
             </div>
             <div class="flex-1 min-w-[150px]">
                 <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{{ __('Divisi') }}</label>
-                <select name="division" class="w-full text-sm border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded-xl focus:ring-purple-500 focus:border-purple-500">
+                <select name="division" class="w-full text-sm border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded-xl focus:ring-primary-500 focus:border-primary-500">
                     <option value="">{{ __('Semua Divisi') }}</option>
                     @foreach($departments ?? [] as $dept)
                         <option value="{{ $dept }}" {{ request('division') == $dept ? 'selected' : '' }}>{{ $dept }}</option>
                     @endforeach
                 </select>
             </div>
-            <div class="flex items-end gap-2">
-                <button type="submit" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-sm font-medium rounded-xl">
+            <div class="flex items-center pt-5">
+                <label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
+                    <input type="checkbox" name="overdue" value="1" {{ request()->boolean('overdue') ? 'checked' : '' }} class="rounded border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500">
+                    {{ __('Overdue (>7 hari)') }}
+                </label>
+            </div>
+            <div class="flex items-end gap-2 pt-5">
+                <button type="submit" class="px-4 py-2 bg-primary-700 hover:bg-primary-800 text-white text-sm font-medium rounded-xl">
                     {{ __('Filter') }}
                 </button>
                 <a href="{{ route('executive.approvals') }}" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 text-sm font-medium rounded-xl">
@@ -93,17 +100,20 @@
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap">
                                     @php
+                                        $isPoInternal = $document->approval_type === 'po' && $document->po_category === 'internal';
+                                        $effectiveType = $isPoInternal ? 'po_internal' : $document->approval_type;
                                         $typeColors = [
                                             'po' => 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
-                                            'invoice' => 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200',
-                                            'loan' => 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200',
-                                            'only' => 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200',
-                                            'bulk' => 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200',
+                                            'po_internal' => 'bg-primary-100 text-primary-800 dark:bg-primary-900/40 dark:text-primary-300',
+                                            'invoice' => 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
+                                            'loan' => 'bg-gray-200 text-gray-800 dark:bg-gray-700 dark:text-gray-200',
+                                            'only' => 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200',
+                                            'bulk' => 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200',
                                         ];
-                                        $typeLabels = ['po' => 'PO', 'invoice' => 'Invoice', 'loan' => __('Pinjaman'), 'only' => __('Umum'), 'bulk' => 'Bulk'];
+                                        $typeLabels = ['po' => 'PO', 'po_internal' => 'PO Internal', 'invoice' => 'Invoice', 'loan' => __('Pinjaman'), 'only' => __('Umum'), 'bulk' => 'Bulk'];
                                     @endphp
-                                    <span class="px-2 py-1 text-xs font-medium rounded-full {{ $typeColors[$document->approval_type] ?? 'bg-gray-100 text-gray-800' }}">
-                                        {{ $typeLabels[$document->approval_type] ?? ucfirst($document->approval_type) }}
+                                    <span class="px-2 py-1 text-xs font-medium rounded-full {{ $typeColors[$effectiveType] ?? 'bg-gray-100 text-gray-800' }}">
+                                        {{ $typeLabels[$effectiveType] ?? ucfirst($document->approval_type) }}
                                     </span>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
@@ -137,7 +147,7 @@
                                     @php
                                         $priorityColors = [
                                             'urgent' => 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
-                                            'high' => 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200',
+                                            'high' => 'bg-primary-100 text-primary-800 dark:bg-primary-900/40 dark:text-primary-300',
                                             'normal' => 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200',
                                             'low' => 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
                                         ];
@@ -147,11 +157,16 @@
                                     </span>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                                    {{ $document->created_at->diffForHumans() }}
+                                    <div>{{ ($document->executive_waiting_since ?? $document->created_at)->diffForHumans() }}</div>
+                                    @if($document->is_executive_overdue ?? false)
+                                        <span class="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300">
+                                            {{ __('Overdue (>7 hari)') }}
+                                        </span>
+                                    @endif
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-right">
                                     <a href="{{ route('executive.approvals.show', $document) }}" 
-                                       class="inline-flex items-center px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white text-sm font-medium rounded-xl">
+                                       class="inline-flex items-center px-3 py-1.5 bg-primary-700 hover:bg-primary-800 text-white text-sm font-medium rounded-xl">
                                         {{ __('Review') }}
                                     </a>
                                 </td>

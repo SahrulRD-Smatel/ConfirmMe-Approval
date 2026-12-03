@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\Department;
 use Illuminate\Http\Request;
 use Spatie\Permission\Models\Role;
@@ -28,7 +29,16 @@ class DepartmentController extends Controller
 
         $validated['sort_order'] = $validated['sort_order'] ?? Department::max('sort_order') + 1;
 
-        Department::create($validated);
+        $department = Department::create($validated);
+        $department->refresh();
+
+        AuditLog::log('created', $department, [], [
+            'name' => $department->name,
+            'code' => $department->code,
+            'director_role' => $department->director_role,
+            'sort_order' => $department->sort_order,
+            'is_active' => (bool) $department->is_active,
+        ]);
 
         return back()->with('success', "Departemen \"{$validated['name']}\" berhasil ditambahkan!");
     }
@@ -43,13 +53,40 @@ class DepartmentController extends Controller
             'sort_order' => 'nullable|integer|min:0',
         ]);
 
+        $before = [
+            'name' => $department->name,
+            'code' => $department->code,
+            'director_role' => $department->director_role,
+            'is_active' => (bool) $department->is_active,
+            'sort_order' => $department->sort_order,
+        ];
+
         // If name changed, update all users with the old department name
+        $affectedUsers = 0;
         if ($department->name !== $validated['name']) {
-            \App\Models\User::where('department', $department->name)
+            $affectedUsers = \App\Models\User::where('department', $department->name)
                 ->update(['department' => $validated['name']]);
         }
 
         $department->update($validated);
+        $department->refresh();
+
+        $after = [
+            'name' => $department->name,
+            'code' => $department->code,
+            'director_role' => $department->director_role,
+            'is_active' => (bool) $department->is_active,
+            'sort_order' => $department->sort_order,
+        ];
+
+        AuditLog::logChanges(
+            'updated',
+            $department,
+            $before,
+            $after,
+            ['_target' => "{$department->name} ({$department->code})"],
+            $affectedUsers > 0 ? ['affected_users_count' => $affectedUsers] : []
+        );
 
         return back()->with('success', "Departemen \"{$validated['name']}\" berhasil diperbarui!");
     }
@@ -63,6 +100,14 @@ class DepartmentController extends Controller
         }
 
         $name = $department->name;
+        $oldValues = [
+            'name' => $department->name,
+            'code' => $department->code,
+            'director_role' => $department->director_role,
+        ];
+
+        AuditLog::log('deleted', $department, $oldValues, ['_target' => "{$name} ({$department->code})"]);
+
         $department->delete();
 
         return back()->with('success', "Departemen \"{$name}\" berhasil dihapus!");

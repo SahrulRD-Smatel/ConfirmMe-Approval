@@ -23,6 +23,7 @@
                     <option value="">{{ __('Semua Tipe') }}</option>
                     <option value="only" {{ request('type') == 'only' ? 'selected' : '' }}>{{ __('Dokumen Umum') }}</option>
                     <option value="po" {{ request('type') == 'po' ? 'selected' : '' }}>PO</option>
+                    <option value="po_internal" {{ request('type') == 'po_internal' ? 'selected' : '' }}>PO Internal</option>
                     <option value="invoice" {{ request('type') == 'invoice' ? 'selected' : '' }}>Invoice</option>
                     <option value="loan" {{ request('type') == 'loan' ? 'selected' : '' }}>Loan</option>
                 </select>
@@ -37,12 +38,12 @@
             </div>
             <div class="flex items-center gap-2">
                 <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                    <input type="checkbox" name="high_value" value="1" {{ request('high_value') ? 'checked' : '' }} class="rounded border-gray-300 dark:border-gray-600 text-purple-600">
-                    High Value (≥Rp 100jt)
+                    <input type="checkbox" name="high_value" value="1" {{ request('high_value') ? 'checked' : '' }} class="rounded border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500">
+                    {{ __('High Value (≥Rp 100jt)') }}
                 </label>
             </div>
             <div class="flex gap-2">
-                <button type="submit" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-sm font-medium rounded-xl">
+                <button type="submit" class="px-4 py-2 bg-primary-700 hover:bg-primary-800 text-white text-sm font-medium rounded-xl">
                     {{ __('Filter') }}
                 </button>
                 <a href="{{ route('executive.audit') }}" class="px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-sm font-medium rounded-xl">
@@ -88,14 +89,17 @@
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap">
                                     @php
+                                        $isPoInternal = ($log->document->approval_type ?? '') === 'po' && ($log->document->po_category ?? '') === 'internal';
+                                        $effectiveType = $isPoInternal ? 'po_internal' : ($log->document->approval_type ?? '');
                                         $typeColors = [
                                             'po' => 'bg-blue-100 text-blue-800',
-                                            'invoice' => 'bg-emerald-100 text-emerald-800',
-                                            'loan' => 'bg-purple-100 text-purple-800',
+                                            'po_internal' => 'bg-primary-100 text-primary-800',
+                                            'invoice' => 'bg-green-100 text-green-800',
+                                            'loan' => 'bg-gray-200 text-gray-800',
                                         ];
                                     @endphp
-                                    <span class="px-2 py-1 text-xs font-medium rounded-full {{ $typeColors[$log->document->approval_type ?? ''] ?? 'bg-gray-100 text-gray-800' }}">
-                                        {{ strtoupper($log->document->approval_type ?? '-') }}
+                                    <span class="px-2 py-1 text-xs font-medium rounded-full {{ $typeColors[$effectiveType] ?? 'bg-gray-100 text-gray-800' }}">
+                                        {{ $isPoInternal ? 'PO INTERNAL' : strtoupper($log->document->approval_type ?? '-') }}
                                     </span>
                                 </td>
                                 <td class="px-6 py-4 text-sm font-medium text-gray-900 dark:text-white whitespace-nowrap">
@@ -107,18 +111,18 @@
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap">
                                     @if($log->action === 'approved')
-                                        <span class="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">
+                                        <span class="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-full bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
                                             <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
                                             </svg>
-                                            Approved
+                                            {{ __('Approved') }}
                                         </span>
                                     @else
                                         <span class="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-full bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200">
                                             <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                                             </svg>
-                                            Rejected
+                                            {{ __('Rejected') }}
                                         </span>
                                     @endif
                                 </td>

@@ -4,15 +4,21 @@ namespace App\Http\Controllers;
 
 use App\Models\Document;
 use App\Models\ApprovalLog;
+use App\Models\EmployeeLoan;
 use App\Models\PurchaseOrder;
 use App\Models\Invoice;
 use App\Services\ApprovalWorkflowService;
 use App\Http\Controllers\TwoFactorController;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class ExecutiveController extends Controller
 {
+    private const OVERDUE_DAYS = 7;
+
     protected ApprovalWorkflowService $workflowService;
 
     public function __construct(ApprovalWorkflowService $workflowService)
@@ -26,41 +32,46 @@ class ExecutiveController extends Controller
     public function dashboard()
     {
         $user = auth()->user();
+        $overdueCutoff = $this->getOverdueCutoff();
 
-        // Pending approvals for presiden (documents in presiden_review status)
-        $pendingApprovals = Document::where('status', 'presiden_review')
-            ->where('current_approver_id', $user->id)
-            ->with(['user', 'approvals'])
-            ->get();
+        // Pending approvals for executive (documents in presiden_review status)
+        $pendingApprovals = $this->orderPendingApprovals(
+            Document::where('status', 'presiden_review')
+                ->where('current_approver_id', $user->id)
+                ->with(['user', 'approvals'])
+        )->get();
 
-        // Calculate stats
-        $pendingTotalValue = $pendingApprovals->sum(function ($doc) {
+        $pendingApprovals->each(function (Document $doc) use ($overdueCutoff) {
+            $enteredAt = $this->getExecutiveQueueEnteredAt($doc);
+            $doc->executive_waiting_since = $enteredAt;
+            $doc->is_executive_overdue = $enteredAt->lt($overdueCutoff);
+        });
+
+        // Calculate stats (aligned with Finance-approved amounts when present)
+        $pendingTotalValue = $pendingApprovals->sum(function (Document $doc) {
+            $financeApproval = $doc->approvals
+                ->where('approver_role', 'finance')
+                ->where('status', 'approved')
+                ->first(fn ($a) => $a->approved_amount !== null);
+
+            if ($financeApproval) {
+                return (float) $financeApproval->approved_amount;
+            }
             if ($doc->approval_type === 'loan' && isset($doc->metadata['loan_amount'])) {
                 return (float) $doc->metadata['loan_amount'];
             }
-            return $doc->estimated_budget ?? 0;
+            return (float) ($doc->estimated_budget ?? 0);
         });
 
         $stats = [
             'pending_count' => $pendingApprovals->count(),
             'pending_total_value' => $pendingTotalValue,
             'urgent_count' => $pendingApprovals->where('priority', 'urgent')->count(),
-            'overdue_count' => $pendingApprovals->filter(fn($d) => $d->created_at->diffInDays(now()) > 7)->count(),
+            'overdue_count' => $pendingApprovals->filter(fn (Document $d) => (bool) ($d->is_executive_overdue ?? false))->count(),
         ];
 
-        // Monthly spending data (last 6 months) - All approved documents with budget
-        $monthlySpending = Document::where('status', 'approved')
-            ->where('approved_at', '>=', now()->subMonths(6))
-            ->where('approved_budget', '>', 0)
-            ->select(
-                DB::raw('MONTH(approved_at) as month'),
-                DB::raw('YEAR(approved_at) as year'),
-                DB::raw('SUM(approved_budget) as total')
-            )
-            ->groupBy(DB::raw('YEAR(approved_at)'), DB::raw('MONTH(approved_at)'))
-            ->orderBy(DB::raw('YEAR(approved_at)'))
-            ->orderBy(DB::raw('MONTH(approved_at)'))
-            ->get();
+        // Monthly spending data (continuous 6 calendar months, filling empty months with 0)
+        $monthlySpending = $this->buildSixMonthSpendingSeries();
 
         // Division distribution (All approved documents with budget this year)
         $divisionData = Document::where('status', 'approved')
@@ -81,11 +92,14 @@ class ExecutiveController extends Controller
         // Financial Comprehensive Metrics
         $year = now()->year;
         $currentMonth = now()->month;
-        $lastMonth = now()->subMonth()->month;
-        $lastMonthYear = now()->subMonth()->year;
+        $lastMonthDate = now()->subMonthNoOverflow();
+        $lastMonth = $lastMonthDate->month;
+        $lastMonthYear = $lastMonthDate->year;
 
-        $calculateGrowth = function($current, $last) {
-            if ($last == 0) return $current > 0 ? 100 : 0;
+        $calculateGrowth = function ($current, $last) {
+            if ($last == 0) {
+                return $current > 0 ? 100 : 0;
+            }
             return round((($current - $last) / $last) * 100, 1);
         };
 
@@ -95,7 +109,7 @@ class ExecutiveController extends Controller
         $totalLastMonth = Document::where('status', 'approved')->whereYear('approved_at', $lastMonthYear)->whereMonth('approved_at', $lastMonth)->sum('approved_budget');
         $totalGrowth = $calculateGrowth($totalThisMonth, $totalLastMonth);
 
-        // PO
+        // PO (External & Internal, both stored under approval_type='po' with po_category)
         $poThisYear = Document::where('approval_type', 'po')->where('status', 'approved')->whereYear('approved_at', $year)->sum('approved_budget');
         $poThisMonth = Document::where('approval_type', 'po')->where('status', 'approved')->whereYear('approved_at', $year)->whereMonth('approved_at', $currentMonth)->sum('approved_budget');
         $poLastMonth = Document::where('approval_type', 'po')->where('status', 'approved')->whereYear('approved_at', $lastMonthYear)->whereMonth('approved_at', $lastMonth)->sum('approved_budget');
@@ -107,17 +121,17 @@ class ExecutiveController extends Controller
         $invLastMonth = Invoice::where('status', 'paid')->whereYear('paid_at', $lastMonthYear)->whereMonth('paid_at', $lastMonth)->sum('total_amount');
         $invGrowth = $calculateGrowth($invThisMonth, $invLastMonth);
 
-        // Loan
-        $loanThisYear = Document::where('approval_type', 'loan')->whereIn('status', ['approved', 'completed'])->whereYear('approved_at', $year)->sum('approved_budget');
-        $loanThisMonth = Document::where('approval_type', 'loan')->whereIn('status', ['approved', 'completed'])->whereYear('approved_at', $year)->whereMonth('approved_at', $currentMonth)->sum('approved_budget');
-        $loanLastMonth = Document::where('approval_type', 'loan')->whereIn('status', ['approved', 'completed'])->whereYear('approved_at', $lastMonthYear)->whereMonth('approved_at', $lastMonth)->sum('approved_budget');
+        // Active Employee Loans (synchronized with EmployeeLoan::active() outstanding balance)
+        $loanActiveTotal = (float) EmployeeLoan::active()->sum('outstanding_amount');
+        $loanThisMonth = (float) EmployeeLoan::active()->whereYear('disbursement_date', $year)->whereMonth('disbursement_date', $currentMonth)->sum('loan_amount');
+        $loanLastMonth = (float) EmployeeLoan::active()->whereYear('disbursement_date', $lastMonthYear)->whereMonth('disbursement_date', $lastMonth)->sum('loan_amount');
         $loanGrowth = $calculateGrowth($loanThisMonth, $loanLastMonth);
 
         $financeStats = [
             'total' => ['value' => $totalThisYear, 'growth' => $totalGrowth],
             'po' => ['value' => $poThisYear, 'growth' => $poGrowth],
             'invoice' => ['value' => $invThisYear, 'growth' => $invGrowth],
-            'loan' => ['value' => $loanThisYear, 'growth' => $loanGrowth],
+            'loan' => ['value' => $loanActiveTotal, 'growth' => $loanGrowth],
         ];
 
         return view('executive.dashboard', compact(
@@ -136,6 +150,7 @@ class ExecutiveController extends Controller
     public function approvals(Request $request)
     {
         $user = auth()->user();
+        $overdueCutoff = $this->getOverdueCutoff();
 
         $query = Document::where('status', 'presiden_review')
             ->where('current_approver_id', $user->id)
@@ -143,7 +158,7 @@ class ExecutiveController extends Controller
 
         // Filters
         if ($request->filled('type')) {
-            $query->where('approval_type', $request->type);
+            $this->applyDocumentTypeFilter($query, (string) $request->type);
         }
 
         if ($request->filled('priority')) {
@@ -154,10 +169,18 @@ class ExecutiveController extends Controller
             $query->where('department', $request->division);
         }
 
-        // Sort by priority (urgent first), then by date
-        $documents = $query->orderByRaw("FIELD(priority, 'urgent', 'high', 'normal', 'low')")
-            ->orderBy('created_at', 'asc')
-            ->paginate(10);
+        if ($request->boolean('overdue')) {
+            $this->applyOverdueScope($query, $overdueCutoff);
+        }
+
+        // Sort by priority (urgent first), then oldest first (driver-portable CASE expression)
+        $documents = $this->orderPendingApprovals($query)->paginate(10);
+
+        $documents->getCollection()->each(function (Document $doc) use ($overdueCutoff) {
+            $enteredAt = $this->getExecutiveQueueEnteredAt($doc);
+            $doc->executive_waiting_since = $enteredAt;
+            $doc->is_executive_overdue = $enteredAt->lt($overdueCutoff);
+        });
 
         $departments = \App\Models\Department::orderBy('name')->pluck('name');
 
@@ -220,6 +243,8 @@ class ExecutiveController extends Controller
 
         $this->workflowService->processApproval($document, $user, 'approved', $validated['comment'] ?? null);
 
+        ApprovalLog::log($document, 'approved', 'Dokumen disetujui oleh ' . $user->name);
+
         return redirect()->route('executive.approvals')
             ->with('success', 'Dokumen berhasil disetujui.');
     }
@@ -254,6 +279,8 @@ class ExecutiveController extends Controller
 
         $this->workflowService->processApproval($document, $user, 'rejected', $validated['comment']);
 
+        ApprovalLog::log($document, 'rejected', 'Dokumen ditolak oleh ' . $user->name . ': ' . $validated['comment']);
+
         return redirect()->route('executive.approvals')
             ->with('success', 'Dokumen ditolak.');
     }
@@ -278,6 +305,8 @@ class ExecutiveController extends Controller
 
         $this->workflowService->processApproval($document, $user, 'revision', $validated['comment']);
 
+        ApprovalLog::log($document, 'revision', 'Permintaan revisi oleh ' . $user->name . ': ' . $validated['comment']);
+
         return redirect()->route('executive.approvals')
             ->with('success', 'Permintaan revisi telah dikirim ke pemohon.');
     }
@@ -289,7 +318,7 @@ class ExecutiveController extends Controller
     public function audit(Request $request)
     {
         $query = ApprovalLog::whereIn('action', ['approved', 'rejected'])
-            ->with(['document', 'user']);
+            ->with(['document' => fn ($q) => $q->withTrashed(), 'user']);
 
         // Filter by high-value only
         if ($request->boolean('high_value')) {
@@ -301,8 +330,9 @@ class ExecutiveController extends Controller
 
         // Filter by type
         if ($request->filled('type')) {
-            $query->whereHas('document', function ($q) use ($request) {
-                $q->where('approval_type', $request->type);
+            $typeFilter = (string) $request->type;
+            $query->whereHas('document', function ($q) use ($typeFilter) {
+                $this->applyDocumentTypeFilter($q, $typeFilter);
             });
         }
 
@@ -318,5 +348,110 @@ class ExecutiveController extends Controller
             ->paginate(20);
 
         return view('executive.audit', compact('logs'));
+    }
+
+    /**
+     * Build continuous 6-calendar-month spending series filling empty months with zero.
+     */
+    private function buildSixMonthSpendingSeries(): Collection
+    {
+        $sixMonthsStart = now()->startOfMonth()->subMonths(5);
+        $driver = DB::connection()->getDriverName();
+        $monthExpr = $driver === 'sqlite'
+            ? "CAST(strftime('%m', approved_at) AS INTEGER)"
+            : 'MONTH(approved_at)';
+        $yearExpr = $driver === 'sqlite'
+            ? "CAST(strftime('%Y', approved_at) AS INTEGER)"
+            : 'YEAR(approved_at)';
+
+        $rows = Document::where('status', 'approved')
+            ->where('approved_at', '>=', $sixMonthsStart)
+            ->where('approved_budget', '>', 0)
+            ->select(
+                DB::raw("{$monthExpr} as month"),
+                DB::raw("{$yearExpr} as year"),
+                DB::raw('SUM(approved_budget) as total')
+            )
+            ->groupBy(DB::raw($yearExpr), DB::raw($monthExpr))
+            ->get()
+            ->keyBy(fn ($item) => sprintf('%04d-%02d', (int) $item->year, (int) $item->month));
+
+        $series = collect();
+        for ($i = 0; $i < 6; $i++) {
+            $cursor = $sixMonthsStart->copy()->addMonths($i);
+            $key = $cursor->format('Y-m');
+            $matched = $rows->get($key);
+
+            $series->push((object) [
+                'month' => (int) $cursor->month,
+                'year' => (int) $cursor->year,
+                'label' => $cursor->format('m/Y'),
+                'total' => $matched ? (float) $matched->total : 0.0,
+            ]);
+        }
+
+        return $series;
+    }
+
+    private function orderPendingApprovals(Builder $query): Builder
+    {
+        return $query
+            ->orderByRaw("CASE priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 WHEN 'normal' THEN 3 WHEN 'low' THEN 4 ELSE 5 END")
+            ->orderBy('created_at', 'asc');
+    }
+
+    private function applyDocumentTypeFilter(Builder $query, string $type): Builder
+    {
+        if ($type === 'po_internal') {
+            return $query->where('approval_type', 'po')->where('po_category', 'internal');
+        }
+
+        return $query->where('approval_type', $type);
+    }
+
+    private function getOverdueCutoff(): Carbon
+    {
+        return now()->subDays(self::OVERDUE_DAYS);
+    }
+
+    private function getExecutiveQueueEnteredAt(Document $document): Carbon
+    {
+        $latestPriorAction = $document->approvals
+            ->whereIn('status', ['approved', 'skipped'])
+            ->whereNotNull('action_at')
+            ->sortByDesc('action_at')
+            ->first();
+
+        if ($latestPriorAction && $latestPriorAction->action_at) {
+            return Carbon::parse($latestPriorAction->action_at);
+        }
+
+        return Carbon::parse($document->submitted_at ?? $document->created_at);
+    }
+
+    private function applyOverdueScope(Builder $query, Carbon $cutoff): Builder
+    {
+        return $query->where(function (Builder $outer) use ($cutoff) {
+            $outer->where(function (Builder $hasPrior) use ($cutoff) {
+                $hasPrior->whereHas('approvals', function (Builder $q) {
+                    $q->whereIn('status', ['approved', 'skipped'])
+                        ->whereNotNull('action_at');
+                })->whereDoesntHave('approvals', function (Builder $q) use ($cutoff) {
+                    $q->whereIn('status', ['approved', 'skipped'])
+                        ->where('action_at', '>=', $cutoff);
+                });
+            })->orWhere(function (Builder $noPrior) use ($cutoff) {
+                $noPrior->whereDoesntHave('approvals', function (Builder $q) {
+                    $q->whereIn('status', ['approved', 'skipped'])
+                        ->whereNotNull('action_at');
+                })->where(function (Builder $dateQ) use ($cutoff) {
+                    $dateQ->where('submitted_at', '<', $cutoff)
+                        ->orWhere(function (Builder $fallbackQ) use ($cutoff) {
+                            $fallbackQ->whereNull('submitted_at')
+                                ->where('created_at', '<', $cutoff);
+                        });
+                });
+            });
+        });
     }
 }

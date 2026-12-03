@@ -74,18 +74,18 @@
                         </div>
                     </div>
 
-                    {{-- Debug OTP Display --}}
-                    @if(isset($debugOtp) && $debugOtp)
-                        <div class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 dark:border-amber-700/50 dark:bg-amber-900/20">
-                            <div class="mb-2 flex items-center gap-2">
-                                <span class="h-2 w-2 animate-pulse rounded-full bg-amber-500"></span>
-                                <span class="text-[10px] font-bold uppercase tracking-[0.14em] text-amber-700 dark:text-amber-300">{{ __('Debug Mode') }}</span>
-                            </div>
-                            <div class="rounded-lg border border-amber-100 bg-white px-3 py-2.5 text-center dark:border-amber-800/30 dark:bg-gray-800">
-                                <span class="font-mono text-2xl font-bold tracking-[0.5em] text-amber-700 dark:text-amber-300">
-                                    {{ $debugOtp }}
-                                </span>
-                            </div>
+                    {{-- Status Feedback (SMTP / Resend) --}}
+                    @if(session('success'))
+                        <div class="mt-5 flex items-start gap-2.5 rounded-xl border border-green-200 bg-green-50 p-3.5 text-xs leading-relaxed text-green-800 dark:border-green-900/50 dark:bg-green-900/20 dark:text-green-300">
+                            <x-icon name="check-circle" class="mt-0.5 h-4 w-4 shrink-0 text-green-600 dark:text-green-400" />
+                            <span>{{ session('success') }}</span>
+                        </div>
+                    @endif
+
+                    @if(session('error') || ($emailSendFailed ?? false))
+                        <div class="mt-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs leading-relaxed text-red-800 dark:border-red-900/50 dark:bg-red-900/20 dark:text-red-300">
+                            <x-icon name="x-circle" class="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
+                            <span>{{ session('error') ?? __('Gagal mengirim kode OTP ke email Anda. Periksa koneksi email atau klik Kirim ulang OTP.') }}</span>
                         </div>
                     @endif
 
@@ -139,26 +139,37 @@
                                 <p>{{ __('Ponsel tertinggal atau aplikasi autentikator tidak dapat diakses?') }}</p>
                                 <form method="POST" action="{{ route('2fa.resend', $document) }}" class="mt-1 inline-block">
                                     @csrf
-                                    <button type="submit" class="font-semibold text-primary-700 transition-colors hover:text-primary-600 hover:underline dark:text-primary-400 dark:hover:text-primary-300">
+                                    <button type="submit" id="resend-btn"
+                                        data-cooldown="{{ (int) ($resendCooldownSeconds ?? 0) }}"
+                                        data-label-default="{{ __('Kirim kode cadangan via Email') }}"
+                                        class="font-semibold text-primary-700 transition-colors hover:text-primary-600 hover:underline disabled:cursor-not-allowed disabled:text-gray-400 disabled:no-underline dark:text-primary-400 dark:hover:text-primary-300 dark:disabled:text-gray-500">
                                         {{ __('Kirim kode cadangan via Email') }}
                                     </button>
                                 </form>
                             </div>
                         </div>
                     @else
+                        @php
+                            $remainingSeconds = max(0, (int) ($otpRemainingSeconds ?? 0));
+                            $initMinutes = floor($remainingSeconds / 60);
+                            $initSeconds = str_pad((string) ($remainingSeconds % 60), 2, '0', STR_PAD_LEFT);
+                        @endphp
                         <div class="mt-6 space-y-3 border-t border-gray-100 pt-5 text-center dark:border-gray-800">
                             <div class="flex items-center justify-center gap-2 text-sm text-gray-500 dark:text-gray-400">
                                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                                 </svg>
-                                <span>{{ __('Kode berlaku') }} <span id="countdown" class="font-semibold tabular-nums text-primary-700 dark:text-primary-400">10:00</span></span>
+                                <span>{{ __('Kode berlaku') }} <span id="countdown" data-remaining="{{ $remainingSeconds }}" class="font-semibold tabular-nums text-primary-700 dark:text-primary-400">{{ $remainingSeconds > 0 ? "{$initMinutes}:{$initSeconds}" : __('Kadaluarsa') }}</span></span>
                             </div>
 
                             <div class="text-sm text-gray-500 dark:text-gray-400">
                                 <span>{{ __('Tidak menerima kode?') }}</span>
                                 <form method="POST" action="{{ route('2fa.resend', $document) }}" class="mt-1 inline-block">
                                     @csrf
-                                    <button type="submit" class="font-semibold text-primary-700 transition-colors hover:text-primary-600 hover:underline dark:text-primary-400 dark:hover:text-primary-300">
+                                    <button type="submit" id="resend-btn"
+                                        data-cooldown="{{ (int) ($resendCooldownSeconds ?? 0) }}"
+                                        data-label-default="{{ __('Kirim ulang OTP') }}"
+                                        class="font-semibold text-primary-700 transition-colors hover:text-primary-600 hover:underline disabled:cursor-not-allowed disabled:text-gray-400 disabled:no-underline dark:text-primary-400 dark:hover:text-primary-300 dark:disabled:text-gray-500">
                                         {{ __('Kirim ulang OTP') }}
                                     </button>
                                 </form>
@@ -298,45 +309,82 @@
                 });
             });
 
-            // Countdown timer (10 minutes)
+            // Countdown timer synchronized with server expiration
             const countdownEl = document.getElementById('countdown');
-            let timeLeft = 10 * 60;
+            if (countdownEl) {
+                let timeLeft = parseInt(countdownEl.dataset.remaining || '0', 10);
 
-            function updateCountdown() {
-                const minutes = Math.floor(timeLeft / 60);
-                const seconds = timeLeft % 60;
-                countdownEl.textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+                function updateCountdown() {
+                    if (timeLeft <= 0) {
+                        countdownEl.textContent = '{{ __('Kadaluarsa') }}';
+                        countdownEl.classList.remove('text-primary-700', 'dark:text-primary-400');
+                        countdownEl.classList.add('text-red-600', 'dark:text-red-400');
+                        return false;
+                    }
 
-                if (timeLeft <= 60) {
-                    countdownEl.classList.remove('text-primary-600', 'dark:text-primary-400');
-                    countdownEl.classList.add('text-red-600', 'dark:text-red-400');
+                    const minutes = Math.floor(timeLeft / 60);
+                    const seconds = timeLeft % 60;
+                    countdownEl.textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+
+                    if (timeLeft <= 60) {
+                        countdownEl.classList.remove('text-primary-700', 'dark:text-primary-400');
+                        countdownEl.classList.add('text-red-600', 'dark:text-red-400');
+                    }
+
+                    timeLeft--;
+                    return true;
                 }
 
-                if (timeLeft <= 0) {
-                    countdownEl.textContent = '{{ __('Kadaluarsa') }}';
-                    countdownEl.classList.add('text-red-600');
-                    clearInterval(timer);
-                    return;
+                if (updateCountdown()) {
+                    const timer = setInterval(() => {
+                        if (!updateCountdown()) {
+                            clearInterval(timer);
+                        }
+                    }, 1000);
                 }
-
-                timeLeft--;
             }
 
-            const timer = setInterval(updateCountdown, 1000);
-            updateCountdown();
+            // Resend cooldown timer
+            const resendBtn = document.getElementById('resend-btn');
+            if (resendBtn) {
+                let cooldownLeft = parseInt(resendBtn.dataset.cooldown || '0', 10);
+                const defaultLabel = resendBtn.dataset.labelDefault || resendBtn.textContent.trim();
 
-            // Ensure hidden input is synced on form submit
+                function updateResendCooldown() {
+                    if (cooldownLeft <= 0) {
+                        resendBtn.disabled = false;
+                        resendBtn.textContent = defaultLabel;
+                        return false;
+                    }
+
+                    resendBtn.disabled = true;
+                    resendBtn.textContent = `${defaultLabel} (${cooldownLeft}s)`;
+                    cooldownLeft--;
+                    return true;
+                }
+
+                if (updateResendCooldown()) {
+                    const cooldownTimer = setInterval(() => {
+                        if (!updateResendCooldown()) {
+                            clearInterval(cooldownTimer);
+                        }
+                    }, 1000);
+                }
+            }
+
+            // Ensure hidden input is synced on form submit and prevent double submit
             form.addEventListener('submit', function(e) {
                 updateHidden();
                 if (hiddenInput.value.length !== 6) {
                     e.preventDefault();
-                    // Highlight empty fields
                     digits.forEach(d => {
                         if (!d.value) {
                             d.classList.add('border-red-500');
                             setTimeout(() => d.classList.remove('border-red-500'), 2000);
                         }
                     });
+                } else {
+                    verifyBtn.disabled = true;
                 }
             });
         });

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\DocumentTemplate;
 use Illuminate\Http\Request;
 use App\Services\ApprovalWorkflowService;
@@ -86,7 +87,7 @@ class TemplateController extends Controller
         }
         $fields['workflow_signers'] = $cleanSigners;
 
-        DocumentTemplate::create([
+        $template = DocumentTemplate::create([
             'name' => $validated['name'],
             'code' => $validated['code'],
             'description' => $validated['description'],
@@ -97,8 +98,47 @@ class TemplateController extends Controller
             'created_by' => auth()->id(),
         ]);
 
+        AuditLog::log('created', $template, [], $this->snapshot($template));
+
         return redirect()->route('admin.templates.index')
             ->with('success', __('Template berhasil dibuat!'));
+    }
+
+    /**
+     * Capture key auditable attributes of a document template.
+     *
+     * @return array<string, mixed>
+     */
+    private function snapshot(DocumentTemplate $template): array
+    {
+        $fields = is_array($template->fields) ? $template->fields : [];
+        $dynamicFields = array_values(array_map(
+            static fn ($df) => trim((string) ($df['label'] ?? $df['name'] ?? '')) . ':' . ($df['type'] ?? 'text') . (!empty($df['required']) ? '*' : ''),
+            (array) ($fields['dynamic_fields'] ?? [])
+        ));
+        $workflowSigners = array_values(array_map(
+            static fn ($cfg, $idx) => '#' . ($idx + 1)
+                . (!empty($cfg['pdf_label']) ? ':' . $cfg['pdf_label'] : '')
+                . (isset($cfg['show_in_pdf']) && !$cfg['show_in_pdf'] ? '[hidden]' : '[pdf]')
+                . (!empty($cfg['can_edit']) ? '[edit]' : ''),
+            (array) ($fields['workflow_signers'] ?? []),
+            array_keys((array) ($fields['workflow_signers'] ?? []))
+        ));
+
+        return [
+            'name' => $template->name,
+            'code' => $template->code,
+            'description' => $template->description,
+            'approval_type' => $template->approval_type,
+            'is_active' => (bool) $template->is_active,
+            'workflow' => array_values((array) ($template->workflow ?? [])),
+            'fields_count' => count($dynamicFields),
+            'dynamic_fields_summary' => $dynamicFields,
+            'notify_roles' => array_values((array) ($fields['notify_roles'] ?? [])),
+            'workflow_signers_summary' => $workflowSigners,
+            'pdf_layout' => $fields['pdf_layout'] ?? 'auto',
+            'document_category' => $fields['document_category'] ?? null,
+        ];
     }
 
     public function show(DocumentTemplate $template)
@@ -168,6 +208,7 @@ class TemplateController extends Controller
         $fields['workflow_signers'] = $cleanSigners;
 
         // Check if workflow changed or became inactive
+        $before = $this->snapshot($template);
         $oldWorkflow = array_values((array) ($template->workflow ?? []));
         $workflowChanged = $oldWorkflow !== $workflow;
         $becameInactive = $template->is_active && !($validated['is_active'] ?? true);
@@ -182,10 +223,22 @@ class TemplateController extends Controller
             'is_active' => $validated['is_active'] ?? true,
         ]);
 
+        $template->refresh();
+        $after = $this->snapshot($template);
+
         if ($workflowChanged || $becameInactive) {
             $reason = $workflowChanged ? "Sistem: Susunan approver pada template telah diubah oleh Admin." : "Sistem: Template dokumen ini telah dinonaktifkan oleh Admin.";
             $this->workflowService->autoRejectPendingDocumentsForTemplate($template->code, $reason);
         }
+
+        AuditLog::logChanges(
+            'updated',
+            $template,
+            $before,
+            $after,
+            ['_target' => "{$template->name} ({$template->code})"],
+            ($workflowChanged || $becameInactive) ? ['workflow_impact' => 'auto_rejected_pending'] : []
+        );
 
         return redirect()->route('admin.templates.index')
             ->with('success', __('Template berhasil diperbarui!'));
@@ -206,6 +259,14 @@ class TemplateController extends Controller
         $newTemplate->created_by = auth()->id();
         $newTemplate->save();
 
+        AuditLog::log('duplicated', $newTemplate, [], [
+            '_target' => "{$newTemplate->name} ({$newTemplate->code})",
+            'source_template' => "{$template->name} ({$template->code})",
+            'name' => $newTemplate->name,
+            'code' => $newTemplate->code,
+            'approval_type' => $newTemplate->approval_type,
+        ]);
+
         return redirect()->route('admin.templates.edit', $newTemplate)
             ->with('success', __('Template berhasil diduplikasi! Silakan sesuaikan konfigurasinya.'));
     }
@@ -213,6 +274,13 @@ class TemplateController extends Controller
     public function destroy(DocumentTemplate $template)
     {
         $code = $template->code;
+        $oldValues = $this->snapshot($template);
+
+        AuditLog::log('deleted', $template, $oldValues, [
+            '_target' => "{$template->name} ({$code})",
+            'workflow_impact' => 'auto_rejected_pending',
+        ]);
+
         $template->delete();
         
         $this->workflowService->autoRejectPendingDocumentsForTemplate($code, "Sistem: Template dokumen ini telah dihapus oleh Admin.");
