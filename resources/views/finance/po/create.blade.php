@@ -182,16 +182,39 @@
 
                     <div class="space-y-4">
                         <div>
-                            <label for="tax_amount"
-                                class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                {{ __('Pajak') }} (Rp)
-                            </label>
+                            <div class="flex items-center justify-between mb-2">
+                                <label for="tax_amount"
+                                    class="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                                    {{ __('Pajak') }} (Rp)
+                                </label>
+                                <button type="button" @click="applyPpn11()"
+                                    class="text-xs font-semibold text-primary-700 hover:underline dark:text-primary-400">
+                                    {{ __('Hitung PPN 11%') }}
+                                </button>
+                            </div>
                             <div class="relative">
                                 <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-500">Rp</span>
                                 <input type="text" id="tax_amount" x-model="tax_formatted" @input="formatTax()"
                                     placeholder="0" inputmode="numeric"
                                     class="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-4 focus:ring-primary-500/20/10">
                                 <input type="hidden" name="tax_amount" :value="tax">
+                            </div>
+                            <div x-show="hasSubtotalMismatch()" x-cloak
+                                class="mt-3 rounded-xl border border-primary-200 bg-primary-50 p-3 text-xs text-primary-900 dark:border-primary-800 dark:bg-primary-950/30 dark:text-primary-200">
+                                <p class="leading-relaxed">
+                                    {{ __('Subtotal item PO') }} (<strong x-text="formatRp(subtotal)"></strong>) {{ __('berbeda dengan subtotal pengajuan dokumen') }} (<strong x-text="formatRp(docSubtotal)"></strong>).
+                                    <span x-show="tax > 0">
+                                        {{ __('Pajak saat ini') }} (<strong x-text="effectiveTaxPercent() + '%'"></strong>) {{ __('sebaiknya disesuaikan ulang terhadap subtotal PO.') }}
+                                    </span>
+                                </p>
+                                <button type="button" @click="applyPpn11()"
+                                    class="mt-2 inline-flex items-center font-semibold text-primary-700 underline hover:text-primary-800 dark:text-primary-300">
+                                    {{ __('Sesuaikan PPN 11% dari Subtotal PO') }}
+                                </button>
+                            </div>
+                            <div x-show="!hasSubtotalMismatch() && hasTaxRateAnomaly()" x-cloak
+                                class="mt-3 rounded-xl border border-gray-300 bg-gray-50 p-3 text-xs text-gray-700 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                                {{ __('Tarif pajak efektif saat ini') }} <strong x-text="effectiveTaxPercent() + '%'"></strong> {{ __('dari subtotal item. Pastikan nominal pajak sudah sesuai.') }}
                             </div>
                         </div>
 
@@ -241,18 +264,31 @@
                         <div class="flex justify-between text-sm">
                             <span class="text-gray-500">{{ __('Subtotal') }}</span>
                             <span class="text-gray-900 dark:text-white"
-                                x-text="'Rp ' + subtotal.toLocaleString('id-ID')"></span>
+                                x-text="formatRp(subtotal)"></span>
                         </div>
                         <div class="flex justify-between text-sm">
                             <span class="text-gray-500">{{ __('Pajak') }}</span>
                             <span class="text-gray-900 dark:text-white"
-                                x-text="'Rp ' + parseInt(tax || 0).toLocaleString('id-ID')"></span>
+                                x-text="formatRp(tax)"></span>
                         </div>
                         <div class="border-t pt-2 flex justify-between">
                             <span class="font-semibold">{{ __('Total') }}</span>
                             <span class="font-bold text-primary-600"
-                                x-text="'Rp ' + total.toLocaleString('id-ID')"></span>
+                                x-text="formatRp(total)"></span>
                         </div>
+                        <template x-if="docApprovedBudget > 0">
+                            <div class="border-t pt-2 space-y-1 text-xs">
+                                <div class="flex justify-between text-gray-500 dark:text-gray-400">
+                                    <span>{{ __('Budget Disetujui') }}</span>
+                                    <span x-text="formatRp(docApprovedBudget)"></span>
+                                </div>
+                                <div class="flex justify-between font-medium"
+                                    :class="total > docApprovedBudget ? 'text-red-600 dark:text-red-400' : 'text-gray-600 dark:text-gray-300'">
+                                    <span x-text="total > docApprovedBudget ? '{{ __('Melebihi Budget') }}' : '{{ __('Selisih Budget') }}'"></span>
+                                    <span x-text="(total > docApprovedBudget ? '+' : '') + formatRp(Math.abs(docApprovedBudget - total))"></span>
+                                </div>
+                            </div>
+                        </template>
                     </div>
                 </x-ui.card>
 
@@ -287,6 +323,9 @@
                 tax_formatted: '{{ old('tax_amount', 0) }}'.replace(/\B(?=(\d{3})+(?!\d))/g, '.'),
                 subtotal: 0,
                 total: 0,
+                docApprovedBudget: 0,
+                docSubtotal: 0,
+                docTaxAmount: 0,
                 documents: documents || {},
 
                 init() {
@@ -301,6 +340,7 @@
                                 price_formatted: String(p).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
                             };
                         });
+                        this.syncDocumentMetrics();
                     @else
                         if (this.document_id) {
                             this.loadDocumentData(true);
@@ -309,8 +349,20 @@
                     this.calculateTotal();
                 },
 
+                syncDocumentMetrics() {
+                    let doc = this.document_id && this.documents[this.document_id] ? this.documents[this.document_id] : null;
+                    let meta = doc && doc.metadata ? doc.metadata : {};
+                    this.docApprovedBudget = Number(doc ? (doc.approved_budget || doc.estimated_budget || 0) : 0);
+                    this.docSubtotal = Number(meta.subtotal || 0);
+                    this.docTaxAmount = Number(meta.tax_amount || 0);
+                },
+
                 loadDocumentData(overwrite = true) {
-                    if (!this.document_id || !this.documents[this.document_id]) return;
+                    this.syncDocumentMetrics();
+                    if (!this.document_id || !this.documents[this.document_id]) {
+                        this.calculateTotal();
+                        return;
+                    }
                     
                     let doc = this.documents[this.document_id];
                     let meta = doc.metadata || {};
@@ -391,6 +443,29 @@
                     this.tax = parseInt(raw) || 0;
                     this.tax_formatted = raw ? raw.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '';
                     this.calculateTotal();
+                },
+
+                applyPpn11() {
+                    this.tax = Math.round(this.subtotal * 0.11);
+                    this.tax_formatted = String(this.tax).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+                    this.calculateTotal();
+                },
+
+                formatRp(val) {
+                    return 'Rp ' + (Number(val || 0)).toLocaleString('id-ID');
+                },
+
+                effectiveTaxPercent() {
+                    if (this.subtotal <= 0 || this.tax <= 0) return 0;
+                    return Math.round((this.tax / this.subtotal) * 1000) / 10;
+                },
+
+                hasSubtotalMismatch() {
+                    return this.docSubtotal > 0 && this.subtotal > 0 && this.subtotal !== this.docSubtotal;
+                },
+
+                hasTaxRateAnomaly() {
+                    return this.effectiveTaxPercent() > 15;
                 },
 
                 addItem() {

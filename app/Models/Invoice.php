@@ -121,7 +121,10 @@ class Invoice extends Model
      */
     public function isOverdue(): bool
     {
-        return !$this->isFullyPaid() && $this->due_date->isPast();
+        return !in_array($this->status, ['paid', 'cancelled'], true)
+            && !$this->isFullyPaid()
+            && $this->due_date !== null
+            && $this->due_date->isPast();
     }
 
     /**
@@ -154,8 +157,28 @@ class Invoice extends Model
      */
     public function scopeOverdue($query)
     {
-        return $query->where('status', '!=', 'paid')
+        return $query->whereNotIn('status', ['paid', 'cancelled'])
             ->where('due_date', '<', now());
+    }
+
+    /**
+     * Resolve effective display status accounting for due date and full payment.
+     */
+    public function getEffectiveStatusAttribute(): string
+    {
+        if ($this->status === 'cancelled') {
+            return 'cancelled';
+        }
+
+        if ($this->status === 'paid' || ($this->total_amount > 0 && $this->isFullyPaid())) {
+            return 'paid';
+        }
+
+        if ($this->isOverdue() || $this->status === 'overdue') {
+            return 'overdue';
+        }
+
+        return (string) $this->status;
     }
 
     /**
@@ -163,14 +186,14 @@ class Invoice extends Model
      */
     public function getStatusLabelAttribute(): string
     {
-        return match ($this->status) {
-            'draft' => 'Draft',
-            'issued' => 'Diterbitkan',
-            'partial' => 'Dibayar Sebagian',
-            'paid' => 'Lunas',
-            'overdue' => 'Jatuh Tempo',
-            'cancelled' => 'Dibatalkan',
-            default => ucfirst($this->status),
+        return match ($this->effective_status) {
+            'draft' => __('Draft'),
+            'issued' => __('Menunggu Pembayaran'),
+            'partial' => __('Dibayar Sebagian'),
+            'paid' => __('Lunas'),
+            'overdue' => __('Jatuh Tempo'),
+            'cancelled' => __('Dibatalkan'),
+            default => ucfirst((string) $this->status),
         };
     }
 
@@ -179,13 +202,13 @@ class Invoice extends Model
      */
     public function getStatusColorAttribute(): string
     {
-        return match ($this->status) {
+        return match ($this->effective_status) {
             'draft' => 'gray',
             'issued' => 'blue',
             'partial' => 'yellow',
             'paid' => 'green',
             'overdue' => 'red',
-            'cancelled' => 'gray',
+            'cancelled' => 'red',
             default => 'gray',
         };
     }

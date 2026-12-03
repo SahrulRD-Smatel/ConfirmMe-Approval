@@ -13,8 +13,8 @@
                         <h1 class="font-display text-2xl font-semibold tracking-tight text-gray-900 dark:text-white">
                             {{ $invoice->invoice_number }}
                         </h1>
-                        <x-ui.badge :status="$invoice->status === 'paid' ? 'success' : ($invoice->status === 'overdue' ? 'danger' : 'warning')">
-                            {{ ucfirst($invoice->status) }}
+                        <x-ui.badge :status="$invoice->status_color">
+                            {{ $invoice->status_label }}
                         </x-ui.badge>
                     </div>
                     <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -24,7 +24,7 @@
             </div>
 
             <div class="flex items-center gap-2">
-                @if($invoice->status !== 'paid')
+                @if(!in_array($invoice->status, ['paid', 'cancelled'], true))
                     @can('create-invoice')
                     <form action="{{ route('finance.invoices.payment', $invoice) }}" method="POST" class="inline">
                         @csrf
@@ -145,18 +145,27 @@
                 <h3 class="text-sm font-semibold text-gray-900 dark:text-white mb-3">{{ __('Status') }}</h3>
 
                 <div class="text-center py-4">
-                    @if($invoice->status === 'paid')
+                    @if($invoice->effective_status === 'paid')
                         <x-icon name="check-circle" class="w-12 h-12 text-green-500 mx-auto mb-2" />
                         <p class="text-green-600 font-semibold">{{ __('LUNAS') }}</p>
                         @if($invoice->paid_at)
                             <p class="text-sm text-gray-500">{{ $invoice->paid_at->format('d M Y') }}</p>
                         @endif
-                    @elseif($invoice->due_date < now())
-                        <x-icon name="exclamation-circle" class="w-12 h-12 text-red-500 mx-auto mb-2" />
+                    @elseif($invoice->effective_status === 'cancelled')
+                        <x-icon name="x-circle" class="w-12 h-12 text-red-500 mx-auto mb-2" />
+                        <p class="text-red-600 font-semibold">{{ __('DIBATALKAN') }}</p>
+                    @elseif($invoice->effective_status === 'overdue')
+                        <x-icon name="x-circle" class="w-12 h-12 text-red-500 mx-auto mb-2" />
                         <p class="text-red-600 font-semibold">{{ __('JATUH TEMPO') }}</p>
+                    @elseif($invoice->effective_status === 'partial')
+                        <x-icon name="clock" class="w-12 h-12 text-primary-600 mx-auto mb-2" />
+                        <p class="text-primary-700 dark:text-primary-400 font-semibold">{{ __('DIBAYAR SEBAGIAN') }}</p>
+                    @elseif($invoice->effective_status === 'draft')
+                        <x-icon name="document-text" class="w-12 h-12 text-gray-400 mx-auto mb-2" />
+                        <p class="text-gray-600 dark:text-gray-300 font-semibold">{{ __('DRAFT') }}</p>
                     @else
-                        <x-icon name="clock" class="w-12 h-12 text-yellow-500 mx-auto mb-2" />
-                        <p class="text-yellow-600 font-semibold">{{ __('MENUNGGU PEMBAYARAN') }}</p>
+                        <x-icon name="clock" class="w-12 h-12 text-primary-600 mx-auto mb-2" />
+                        <p class="text-primary-700 dark:text-primary-400 font-semibold">{{ __('MENUNGGU PEMBAYARAN') }}</p>
                     @endif
                 </div>
             </x-ui.card>

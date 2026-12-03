@@ -103,16 +103,29 @@
             border: 1px solid #a7f3d0;
         }
 
-        .status-draft {
-            background-color: #f3f4f6;
-            color: #374151;
-            border: 1px solid #e5e7eb;
+        .status-issued {
+            background-color: #fef2f2;
+            color: #7F1D1D;
+            border: 1px solid #fecaca;
         }
 
+        .status-partial {
+            background-color: #f3f4f6;
+            color: #1f2937;
+            border: 1px solid #d1d5db;
+        }
+
+        .status-overdue,
         .status-cancelled {
             background-color: #fee2e2;
             color: #991b1b;
             border: 1px solid #fecaca;
+        }
+
+        .status-draft {
+            background-color: #f3f4f6;
+            color: #374151;
+            border: 1px solid #e5e7eb;
         }
 
         /* Data Table (Flat Default Material matching document.blade.php) */
@@ -289,8 +302,8 @@
                             <th>{{ __('Status') }}</th>
                             <td>:</td>
                             <td>
-                                <span class="status-badge status-{{ $invoice->status === 'paid' ? 'paid' : ($invoice->status === 'cancelled' ? 'cancelled' : 'draft') }}">
-                                    {{ $invoice->status }}
+                                <span class="status-badge status-{{ in_array($invoice->effective_status, ['paid', 'issued', 'partial', 'overdue', 'cancelled', 'draft'], true) ? $invoice->effective_status : 'draft' }}">
+                                    {{ mb_strtoupper($invoice->status_label, 'UTF-8') }}
                                 </span>
                             </td>
                         </tr>
