@@ -41,16 +41,16 @@
             padding: 40px;
             background: #ffffff;
             position: relative;
-            overflow: clip;
+            overflow: hidden;
         }
 
         .left-side::before {
             content: '';
             position: absolute;
-            inset: 0;
-            width: 100%;
-            height: 100%;
-            pointer-events: none;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
             background: radial-gradient(circle, rgba(130, 24, 26, 0.05) 0%, transparent 70%);
             animation: pulse 15s ease-in-out infinite;
         }
@@ -59,11 +59,11 @@
 
             0%,
             100% {
-                opacity: 0.65;
+                transform: scale(1) rotate(0deg);
             }
 
             50% {
-                opacity: 1;
+                transform: scale(1.1) rotate(180deg);
             }
         }
 
@@ -72,16 +72,18 @@
             max-width: 420px;
             position: relative;
             z-index: 1;
-            animation: slideUp 0.35s ease-out;
+            animation: slideUp 0.8s ease-out;
         }
 
         @keyframes slideUp {
             from {
                 opacity: 0;
+                transform: translateY(30px);
             }
 
             to {
                 opacity: 1;
+                transform: translateY(0);
             }
         }
 
@@ -847,7 +849,17 @@
             btn.textContent = '{{ __('Memproses') }}';
         });
 
-        // Input focus is styled cleanly via CSS without shifting layout geometry
+        // Add focus animations
+        document.querySelectorAll('.input-wrapper input').forEach(input => {
+            input.addEventListener('focus', function () {
+                this.parentElement.style.transform = 'scale(1.02)';
+                this.parentElement.style.transition = 'transform 0.2s ease';
+            });
+
+            input.addEventListener('blur', function () {
+                this.parentElement.style.transform = 'scale(1)';
+            });
+        });
     </script>
 </body>
 
