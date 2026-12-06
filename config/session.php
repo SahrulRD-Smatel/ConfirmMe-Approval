@@ -129,7 +129,11 @@ return [
 
     'cookie' => env(
         'SESSION_COOKIE',
-        Str::slug((string) env('APP_NAME', 'laravel')).'-session'
+        (
+            (str_starts_with((string) env('APP_URL', ''), 'https://') || filter_var(env('SESSION_SECURE_COOKIE', false), FILTER_VALIDATE_BOOLEAN))
+                ? (in_array(env('SESSION_DOMAIN'), [null, '', 'null'], true) && env('SESSION_PATH', '/') === '/' ? '__Host-' : '__Secure-')
+                : ''
+        ).Str::slug((string) env('APP_NAME', 'laravel')).'-session'
     ),
 
     /*
@@ -169,7 +173,10 @@ return [
     |
     */
 
-    'secure' => env('SESSION_SECURE_COOKIE'),
+    'secure' => env(
+        'SESSION_SECURE_COOKIE',
+        str_starts_with((string) env('APP_URL', ''), 'https://') ? true : null
+    ),
 
     /*
     |--------------------------------------------------------------------------
