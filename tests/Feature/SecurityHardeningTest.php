@@ -33,7 +33,12 @@ class SecurityHardeningTest extends TestCase
         $response->assertHeader('X-Frame-Options', 'SAMEORIGIN');
         $response->assertHeader('X-Content-Type-Options', 'nosniff');
         $response->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+        $response->assertHeader('Cross-Origin-Opener-Policy', 'same-origin');
+        $response->assertHeader('Cross-Origin-Resource-Policy', 'same-origin');
+        $response->assertHeader('X-DNS-Prefetch-Control', 'off');
+        $response->assertHeader('X-XSS-Protection', '0');
         $response->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
+        $this->assertFalse($response->headers->has('Cross-Origin-Embedder-Policy'));
         $this->assertFalse($response->headers->has('X-Powered-By'));
 
         $permissionsPolicy = (string) $response->headers->get('Permissions-Policy');

@@ -1510,5 +1510,17 @@
     "Your email address is unverified.": "您的电子邮件地址未经验证。",
     "Yth.": "尊敬的",
     "Tampilkan password": "显示密码",
-    "Sembunyikan password": "隐藏密码"
+    "Sembunyikan password": "隐藏密码",
+    "Atur Ulang Kata Sandi": "重置密码",
+    "KEAMANAN AKUN": "账户安全",
+    "Kami menerima permintaan untuk mengatur ulang kata sandi akun ConfirmMe Anda. Silakan klik tombol di bawah ini untuk membuat kata sandi baru.": "我们收到了重置您 ConfirmMe 账户密码的请求。请点击下方按钮设置新密码。",
+    "Detail Permintaan": "请求详情",
+    "Akun Email": "邮箱账号",
+    "Masa Berlaku": "有效期",
+    "Waktu Permintaan": "请求时间",
+    "Catatan Keamanan:": "安全提示：",
+    "Tautan ini berlaku selama :minutes menit dan hanya dapat digunakan satu kali.": "此链接有效期为 :minutes 分钟，仅可使用一次。",
+    "Jika Anda tidak merasa meminta pengaturan ulang kata sandi, abaikan email ini. Kata sandi akun Anda tidak akan berubah.": "如果您未请求重置密码，请忽略此邮件。您的账户密码不会发生更改。",
+    "Demi keamanan akun, jangan bagikan atau teruskan tautan ini kepada siapa pun.": "为了您的账户安全，请勿将此链接分享或转发给任何人。",
+    "Jika tombol di atas tidak berfungsi, salin dan tempel tautan berikut ke browser Anda:": "如果上方按钮无法使用，请复制以下链接并粘贴到浏览器中打开："
 }

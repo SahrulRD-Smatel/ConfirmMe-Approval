@@ -24,6 +24,10 @@ class SecurityHeadersMiddleware
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->headers->set('Permissions-Policy', 'geolocation=(self), camera=(), microphone=(), payment=(), usb=()');
+        $response->headers->set('Cross-Origin-Opener-Policy', 'same-origin');
+        $response->headers->set('Cross-Origin-Resource-Policy', 'same-origin');
+        $response->headers->set('X-DNS-Prefetch-Control', 'off');
+        $response->headers->set('X-XSS-Protection', '0');
         $response->headers->set('Content-Security-Policy', $this->buildContentSecurityPolicy($request, $response));
 
         if ($request->isSecure()) {

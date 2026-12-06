@@ -20,8 +20,19 @@ ServerSignature Off
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
     Header always set Permissions-Policy "geolocation=(self), camera=(), microphone=(), payment=(), usb=()"
+    Header always set Cross-Origin-Opener-Policy "same-origin"
+    Header always set Cross-Origin-Resource-Policy "same-origin"
+    Header always set X-DNS-Prefetch-Control "off"
+    Header always set X-XSS-Protection "0"
     Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" env=IS_HTTPS
 </IfModule>
+
+# Allow public brand images (e.g. logo in email notifications) to render across mail clients
+<FilesMatch "\.(png|jpe?g|gif|webp|svg|ico)$">
+    <IfModule mod_headers.c>
+        Header always set Cross-Origin-Resource-Policy "cross-origin"
+    </IfModule>
+</FilesMatch>
 
 <IfModule mod_rewrite.c>
     <IfModule mod_negotiation.c>

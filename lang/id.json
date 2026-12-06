@@ -1535,5 +1535,17 @@
     "Your email address is unverified.": "Alamat email Anda belum diverifikasi.",
     "Yth.": "Yth.",
     "Tampilkan password": "Tampilkan password",
-    "Sembunyikan password": "Sembunyikan password"
+    "Sembunyikan password": "Sembunyikan password",
+    "Atur Ulang Kata Sandi": "Atur Ulang Kata Sandi",
+    "KEAMANAN AKUN": "KEAMANAN AKUN",
+    "Kami menerima permintaan untuk mengatur ulang kata sandi akun ConfirmMe Anda. Silakan klik tombol di bawah ini untuk membuat kata sandi baru.": "Kami menerima permintaan untuk mengatur ulang kata sandi akun ConfirmMe Anda. Silakan klik tombol di bawah ini untuk membuat kata sandi baru.",
+    "Detail Permintaan": "Detail Permintaan",
+    "Akun Email": "Akun Email",
+    "Masa Berlaku": "Masa Berlaku",
+    "Waktu Permintaan": "Waktu Permintaan",
+    "Catatan Keamanan:": "Catatan Keamanan:",
+    "Tautan ini berlaku selama :minutes menit dan hanya dapat digunakan satu kali.": "Tautan ini berlaku selama :minutes menit dan hanya dapat digunakan satu kali.",
+    "Jika Anda tidak merasa meminta pengaturan ulang kata sandi, abaikan email ini. Kata sandi akun Anda tidak akan berubah.": "Jika Anda tidak merasa meminta pengaturan ulang kata sandi, abaikan email ini. Kata sandi akun Anda tidak akan berubah.",
+    "Demi keamanan akun, jangan bagikan atau teruskan tautan ini kepada siapa pun.": "Demi keamanan akun, jangan bagikan atau teruskan tautan ini kepada siapa pun.",
+    "Jika tombol di atas tidak berfungsi, salin dan tempel tautan berikut ke browser Anda:": "Jika tombol di atas tidak berfungsi, salin dan tempel tautan berikut ke browser Anda:"
 }

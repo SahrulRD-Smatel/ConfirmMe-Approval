@@ -1510,5 +1510,17 @@
     "Your email address is unverified.": "あなたのメールアドレスは認証されていません。",
     "Yth.": "拝啓",
     "Tampilkan password": "パスワードを表示",
-    "Sembunyikan password": "パスワードを非表示"
+    "Sembunyikan password": "パスワードを非表示",
+    "Atur Ulang Kata Sandi": "パスワードをリセット",
+    "KEAMANAN AKUN": "アカウントセキュリティ",
+    "Kami menerima permintaan untuk mengatur ulang kata sandi akun ConfirmMe Anda. Silakan klik tombol di bawah ini untuk membuat kata sandi baru.": "ConfirmMeアカウントのパスワード再設定リクエストを受け付けました。下のボタンをクリックして新しいパスワードを作成してください。",
+    "Detail Permintaan": "リクエスト詳細",
+    "Akun Email": "メールアカウント",
+    "Masa Berlaku": "有効期限",
+    "Waktu Permintaan": "リクエスト日時",
+    "Catatan Keamanan:": "セキュリティに関するご注意：",
+    "Tautan ini berlaku selama :minutes menit dan hanya dapat digunakan satu kali.": "このリンクの有効期間は :minutes 分間で、1回のみ使用できます。",
+    "Jika Anda tidak merasa meminta pengaturan ulang kata sandi, abaikan email ini. Kata sandi akun Anda tidak akan berubah.": "パスワードの再設定をリクエストしていない場合は、このメールを無視してください。パスワードは変更されません。",
+    "Demi keamanan akun, jangan bagikan atau teruskan tautan ini kepada siapa pun.": "アカウントの安全のため、このリンクを他の人と共有・転送しないでください。",
+    "Jika tombol di atas tidak berfungsi, salin dan tempel tautan berikut ke browser Anda:": "上のボタンが機能しない場合は、次のリンクをブラウザにコピー＆ペーストしてください："
 }
