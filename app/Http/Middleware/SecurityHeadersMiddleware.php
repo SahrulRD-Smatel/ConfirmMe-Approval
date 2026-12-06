@@ -28,7 +28,10 @@ class SecurityHeadersMiddleware
         $response->headers->set('Cross-Origin-Resource-Policy', 'same-origin');
         $response->headers->set('X-DNS-Prefetch-Control', 'off');
         $response->headers->set('X-XSS-Protection', '0');
-        $response->headers->set('Content-Security-Policy', $this->buildContentSecurityPolicy($request, $response));
+
+        if (!$this->isLocalViteHotRequest($request)) {
+            $response->headers->set('Content-Security-Policy', $this->buildContentSecurityPolicy($request, $response));
+        }
 
         if ($request->isSecure()) {
             $response->headers->set(
@@ -59,10 +62,10 @@ class SecurityHeadersMiddleware
                 "object-src 'none'",
             ];
         } else {
-            // Authenticated, error, and verification views rely on Alpine/SweetAlert/Chart.js/Tailwind CDN
+            // Authenticated, error, and verification views rely on Alpine/SweetAlert/Chart.js
             $directives = [
                 "default-src 'self'",
-                "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://cdn.tailwindcss.com",
+                "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com",
                 "style-src 'self' 'unsafe-inline' https://fonts.bunny.net https://fonts.googleapis.com",
                 "font-src 'self' data: https://fonts.bunny.net https://fonts.gstatic.com",
                 "img-src 'self' data: blob: https://flagcdn.com https://ui-avatars.com",
@@ -79,5 +82,20 @@ class SecurityHeadersMiddleware
         }
 
         return implode('; ', $directives);
+    }
+
+    /**
+     * Skip CSP during local Vite HMR development (e.g. [::1]:5173, which Chromium rejects in CSP host-source).
+     */
+    private function isLocalViteHotRequest(Request $request): bool
+    {
+        if (!is_file(public_path('hot'))) {
+            return false;
+        }
+
+        $host = strtolower($request->getHost());
+        $isLocalHost = in_array($host, ['localhost', '127.0.0.1', '::1', '[::1]'], true);
+
+        return app()->isLocal() || $isLocalHost;
     }
 }

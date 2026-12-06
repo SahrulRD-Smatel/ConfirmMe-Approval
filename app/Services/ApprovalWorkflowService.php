@@ -10,6 +10,7 @@ use App\Models\WorkflowChain;
 use App\Models\WorkflowSetting;
 use App\Notifications\DocumentNotification;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class ApprovalWorkflowService
@@ -738,7 +739,12 @@ class ApprovalWorkflowService
             if ($fallbackTemplate && !empty($fallbackTemplate->workflow)) {
                 return $fallbackTemplate->workflow;
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            Log::warning('ApprovalWorkflowService::getWorkflowForDocument fallback lookup failed', [
+                'approval_type' => $document->approval_type,
+                'error' => $e->getMessage(),
+            ]);
+        }
 
         // Fallback 2: default sensible workflows based on approval_type
         return match ($document->approval_type) {

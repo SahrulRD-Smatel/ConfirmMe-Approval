@@ -2,10 +2,14 @@
 
 namespace App\Providers;
 
+use App\Models\AuditLog;
 use App\Models\User;
+use Illuminate\Auth\Events\Lockout;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -52,6 +56,29 @@ class AppServiceProvider extends ServiceProvider
                     'resetUrl' => $resetUrl,
                     'expireMinutes' => $expireMinutes,
                 ]);
+        });
+
+        Event::listen(Lockout::class, function (Lockout $event) {
+            try {
+                $email = (string) $event->request->input('email', '');
+                $matchedUser = $email !== '' ? User::where('email', $email)->first() : null;
+
+                AuditLog::log('login_failed', $matchedUser, [], [
+                    '_target' => $matchedUser ? "{$matchedUser->name} ({$email})" : ($email ?: 'unknown'),
+                    'email' => $email,
+                    'reason' => 'rate_limit_lockout',
+                ]);
+
+                Log::warning('Authentication lockout triggered (OWASP A09)', [
+                    'email' => $email,
+                    'ip' => $event->request->ip(),
+                    'user_agent' => $event->request->userAgent(),
+                ]);
+            } catch (\Throwable $e) {
+                Log::warning('Failed to record Lockout security event', [
+                    'error' => $e->getMessage(),
+                ]);
+            }
         });
     }
 }

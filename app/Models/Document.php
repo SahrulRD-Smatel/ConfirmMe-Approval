@@ -205,7 +205,9 @@ class Document extends Model
                             $users->push($dir);
                         }
                     }
-                } catch (\Throwable $e) {}
+                } catch (\Throwable $e) {
+                    \Log::warning("Error resolving hierarchy notify user [{$hRole}]: " . $e->getMessage());
+                }
             } else {
                 $roleName = str_starts_with($entry, 'role:') ? substr($entry, 5) : $entry;
 

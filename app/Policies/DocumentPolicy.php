@@ -95,7 +95,12 @@ class DocumentPolicy
         try {
             return $user->can('create-document');
         } catch (\Throwable $e) {
-            return true;
+            Log::warning('DocumentPolicy::create failed closed on exception', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
         }
     }
 
@@ -124,7 +129,15 @@ class DocumentPolicy
             if (!$user->can('edit-document')) {
                 return false;
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            Log::warning('DocumentPolicy::update failed closed on exception', [
+                'user_id' => $user->id,
+                'document_id' => $document->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
+        }
 
         // User must be owner, or have manage-documents
         if ((int) $user->id === (int) $document->user_id || $user->can('manage-documents')) {
@@ -149,7 +162,15 @@ class DocumentPolicy
             if (!$user->can('delete-document')) {
                 return false;
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            Log::warning('DocumentPolicy::delete failed closed on exception', [
+                'user_id' => $user->id,
+                'document_id' => $document->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
+        }
 
         // Owner or manage-documents can delete draft/rejected documents
         return (int) $user->id === (int) $document->user_id || $user->can('manage-documents');

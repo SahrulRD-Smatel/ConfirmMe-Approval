@@ -100,7 +100,7 @@
     @endif
 </section>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/compressorjs/1.2.1/compressor.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/compressorjs/1.2.1/compressor.min.js" integrity="sha384-6/bC5JALX+1f4qWEISHzy0RxgaQJaIgPNfbwFYhc0oV6v9+dqHeExb3NKyQ865Vm" crossorigin="anonymous"></script>
 <script>
     function previewImage(input) {
         const preview = document.getElementById('avatar-preview');

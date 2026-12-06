@@ -6,6 +6,7 @@ use App\Models\LeaveRequest;
 use App\Models\User;
 use App\Services\LeaveNotificationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class LeaveApprovalController extends Controller
 {
@@ -94,7 +95,12 @@ class LeaveApprovalController extends Controller
             if (\Spatie\Permission\Models\Permission::where('name', $permission)->exists()) {
                 return User::permission($permission);
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            Log::warning('LeaveApprovalController::getUsersByPermissionSafe failed', [
+                'permission' => $permission,
+                'error' => $e->getMessage(),
+            ]);
+        }
         return null;
     }
 
@@ -108,7 +114,12 @@ class LeaveApprovalController extends Controller
             if (\Spatie\Permission\Models\Role::whereIn('name', $roleList)->exists()) {
                 return User::role($roleList);
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            Log::warning('LeaveApprovalController::getUsersByRoleSafe failed', [
+                'roles' => (array) $roles,
+                'error' => $e->getMessage(),
+            ]);
+        }
         return null;
     }
 

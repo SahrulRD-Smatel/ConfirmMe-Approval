@@ -165,7 +165,11 @@ class LeaveNotificationService
                     return $user;
                 }
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+            Log::warning('LeaveNotificationService::findHRManager permission lookup failed', [
+                'error' => $e->getMessage(),
+            ]);
+        }
 
         try {
             return User::role(['hrd', 'manager'])

@@ -2,8 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
+use App\Models\Document;
+use App\Models\User;
+use App\Policies\DocumentPolicy;
+use Illuminate\Auth\Events\Lockout;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class SecurityHardeningTest extends TestCase
@@ -108,6 +117,128 @@ class SecurityHardeningTest extends TestCase
         $this->assertStringContainsString('https://fonts.bunny.net', $csp);
         $this->assertStringContainsString('https://flagcdn.com', $csp);
         $this->assertStringContainsString('https://ui-avatars.com', $csp);
+        $this->assertStringNotContainsString('cdn.tailwindcss.com', $csp);
+        $this->assertStringNotContainsString(':5173', $csp);
+    }
+
+    public function test_vite_hot_dev_mode_skips_csp_locally_but_enforces_it_on_production_domain(): void
+    {
+        $hotFile = public_path('hot');
+        $createdHot = false;
+        if (!is_file($hotFile)) {
+            file_put_contents($hotFile, 'http://[::1]:5173');
+            $createdHot = true;
+        }
+
+        $originalEnv = app()->environment();
+        try {
+            app()['env'] = 'local';
+            $localResp = $this->get('http://127.0.0.1:8000/forgot-password');
+            $this->assertFalse($localResp->headers->has('Content-Security-Policy'));
+
+            app()['env'] = 'production';
+            $localHostInProdEnvResp = $this->get('http://127.0.0.1:8000/forgot-password');
+            $this->assertFalse($localHostInProdEnvResp->headers->has('Content-Security-Policy'));
+
+            $prodResp = $this->get('https://confirmme.my.id/forgot-password');
+            $prodCsp = (string) $prodResp->headers->get('Content-Security-Policy');
+            $this->assertStringContainsString("default-src 'self'", $prodCsp);
+            $this->assertStringNotContainsString('5173', $prodCsp);
+        } finally {
+            app()['env'] = $originalEnv;
+            if ($createdHot && is_file($hotFile)) {
+                @unlink($hotFile);
+            }
+        }
+    }
+
+    public function test_external_cdn_scripts_use_sri_and_pinned_versions(): void
+    {
+        $chartViews = [
+            'resources/views/admin/dashboard.blade.php',
+            'resources/views/executive/dashboard.blade.php',
+            'resources/views/finance/dashboard.blade.php',
+            'resources/views/reports/finance.blade.php',
+            'resources/views/reports/index.blade.php',
+        ];
+
+        foreach ($chartViews as $view) {
+            $content = (string) file_get_contents(base_path($view));
+            $this->assertStringContainsString('chart.js@4.4.7/dist/chart.umd.min.js', $content, $view);
+            $this->assertStringContainsString('integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC"', $content, $view);
+            $this->assertStringContainsString('crossorigin="anonymous"', $content, $view);
+        }
+
+        $photoPartial = (string) file_get_contents(base_path('resources/views/profile/partials/update-profile-photo-form.blade.php'));
+        $this->assertStringContainsString('compressorjs/1.2.1/compressor.min.js', $photoPartial);
+        $this->assertStringContainsString('integrity="sha384-6/bC5JALX+1f4qWEISHzy0RxgaQJaIgPNfbwFYhc0oV6v9+dqHeExb3NKyQ865Vm"', $photoPartial);
+        $this->assertStringContainsString('crossorigin="anonymous"', $photoPartial);
+
+        $verifyView = (string) file_get_contents(base_path('resources/views/verify.blade.php'));
+        $this->assertStringNotContainsString('cdn.tailwindcss.com', $verifyView);
+        $this->assertStringContainsString("@vite(['resources/css/app.css'])", $verifyView);
+    }
+
+    public function test_document_policy_fails_closed_on_exception_and_logs_warning(): void
+    {
+        Log::spy();
+
+        $user = new class extends User {
+            public $id = 999;
+
+            public function can($abilities, $arguments = [])
+            {
+                throw new \RuntimeException('Permission subsystem unavailable');
+            }
+        };
+
+        $policy = new DocumentPolicy();
+        $document = new Document(['id' => 55, 'user_id' => 999, 'status' => 'draft']);
+
+        $this->assertFalse($policy->create($user));
+        $this->assertFalse($policy->update($user, $document));
+        $this->assertFalse($policy->delete($user, $document));
+
+        Log::shouldHaveReceived('warning')->atLeast()->times(3);
+    }
+
+    public function test_lockout_event_is_recorded_to_audit_logs_and_security_log(): void
+    {
+        Schema::create('users', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->string('email')->unique();
+            $table->string('password');
+            $table->boolean('is_active')->default(true);
+            $table->softDeletes();
+            $table->timestamps();
+        });
+
+        Schema::create('audit_logs', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id')->nullable();
+            $table->string('event');
+            $table->string('auditable_type')->nullable();
+            $table->unsignedBigInteger('auditable_id')->nullable();
+            $table->json('old_values')->nullable();
+            $table->json('new_values')->nullable();
+            $table->string('ip_address')->nullable();
+            $table->text('user_agent')->nullable();
+            $table->text('url')->nullable();
+            $table->timestamps();
+        });
+
+        Log::spy();
+
+        $request = Request::create('/login', 'POST', ['email' => 'attacker@confirmme.test']);
+        event(new Lockout($request));
+
+        $log = AuditLog::where('event', 'login_failed')->latest('id')->first();
+        $this->assertNotNull($log);
+        $this->assertSame('rate_limit_lockout', $log->new_values['reason'] ?? null);
+        $this->assertSame('attacker@confirmme.test', $log->new_values['email'] ?? null);
+
+        Log::shouldHaveReceived('warning')->once();
     }
 
     public function test_error_responses_on_login_do_not_break_error_template_assets(): void

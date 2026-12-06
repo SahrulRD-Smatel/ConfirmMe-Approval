@@ -2,6 +2,17 @@
 
 use Illuminate\Support\Str;
 
+$isLocalPlainHttp = PHP_SAPI !== 'cli'
+    && empty($_SERVER['HTTPS'])
+    && in_array(
+        strtolower((string) parse_url('http://' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST)),
+        ['localhost', '127.0.0.1', '::1', '[::1]'],
+        true
+    );
+
+$useHttpsSessionCookies = !$isLocalPlainHttp
+    && (str_starts_with((string) env('APP_URL', ''), 'https://') || filter_var(env('SESSION_SECURE_COOKIE', false), FILTER_VALIDATE_BOOLEAN));
+
 return [
 
     /*
@@ -130,7 +141,7 @@ return [
     'cookie' => env(
         'SESSION_COOKIE',
         (
-            (str_starts_with((string) env('APP_URL', ''), 'https://') || filter_var(env('SESSION_SECURE_COOKIE', false), FILTER_VALIDATE_BOOLEAN))
+            $useHttpsSessionCookies
                 ? (in_array(env('SESSION_DOMAIN'), [null, '', 'null'], true) && env('SESSION_PATH', '/') === '/' ? '__Host-' : '__Secure-')
                 : ''
         ).Str::slug((string) env('APP_NAME', 'laravel')).'-session'
@@ -175,7 +186,7 @@ return [
 
     'secure' => env(
         'SESSION_SECURE_COOKIE',
-        str_starts_with((string) env('APP_URL', ''), 'https://') ? true : null
+        $useHttpsSessionCookies ? true : null
     ),
 
     /*
