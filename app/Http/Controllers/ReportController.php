@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Document;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 class ReportController extends Controller
@@ -140,12 +141,16 @@ class ReportController extends Controller
                 ->count(),
         ];
 
-        // Monthly spending data (from Invoice paid_at — same as Dashboard cash flow)
+        // Monthly spending data (from Invoice paid_at — driver-portable for MySQL & SQLite)
+        $monthExpr = DB::connection()->getDriverName() === 'sqlite'
+            ? "CAST(strftime('%m', paid_at) AS INTEGER)"
+            : 'MONTH(paid_at)';
+
         $monthlyData = \App\Models\Invoice::where('status', 'paid')
             ->whereYear('paid_at', $currentYear)
-            ->selectRaw('MONTH(paid_at) as month, COUNT(*) as count, SUM(total_amount) as total')
-            ->groupBy('month')
-            ->orderBy('month')
+            ->selectRaw("{$monthExpr} as month, COUNT(*) as count, SUM(total_amount) as total")
+            ->groupBy(DB::raw($monthExpr))
+            ->orderBy(DB::raw($monthExpr))
             ->get();
 
         // Loan stats

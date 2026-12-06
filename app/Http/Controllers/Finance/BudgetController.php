@@ -27,9 +27,10 @@ class BudgetController extends Controller
             ->paginate(20)
             ->withQueryString();
 
-        $totalBudget = Budget::sum('total_amount');
-        $usedBudget = Budget::sum('used_amount');
-        $availableBudget = $totalBudget - $usedBudget;
+        $totalBudget = (float) Budget::sum('total_amount');
+        $usedBudget = (float) Budget::sum('used_amount');
+        $committedBudget = (float) Budget::sum('committed_budget');
+        $availableBudget = max(0, $totalBudget - $usedBudget - $committedBudget);
         $activeBudgets = Budget::where('is_active', true)->count();
 
         return view('finance.budgets.index', compact('budgets', 'totalBudget', 'usedBudget', 'availableBudget', 'activeBudgets'));

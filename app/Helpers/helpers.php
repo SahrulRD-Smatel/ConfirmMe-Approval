@@ -168,3 +168,41 @@ if (!function_exists('feature_active')) {
         });
     }
 }
+
+if (!function_exists('format_compact_idr')) {
+    /**
+     * Format an IDR amount compactly while preserving meaningful precision
+     * (up to 2 decimals for Triliun/Miliar so partial usage isn't rounded away).
+     */
+    function format_compact_idr(float|int|string|null $value, int $billionDecimals = 2, int $millionDecimals = 1): string
+    {
+        $amount = (float) ($value ?? 0);
+        $abs = abs($amount);
+
+        if ($abs < 0.01) {
+            return 'Rp 0';
+        }
+
+        $trimFormatted = static function (float $scaled, int $decimals): string {
+            $formatted = number_format($scaled, $decimals, ',', '.');
+            if ($decimals > 0) {
+                $formatted = rtrim(rtrim($formatted, '0'), ',');
+            }
+            return $formatted;
+        };
+
+        if ($abs >= 1000000000000) {
+            return 'Rp ' . $trimFormatted($amount / 1000000000000, $billionDecimals) . ' T';
+        }
+
+        if ($abs >= 1000000000) {
+            return 'Rp ' . $trimFormatted($amount / 1000000000, $billionDecimals) . ' M';
+        }
+
+        if ($abs >= 1000000) {
+            return 'Rp ' . $trimFormatted($amount / 1000000, $millionDecimals) . ' Jt';
+        }
+
+        return 'Rp ' . number_format($amount, 0, ',', '.');
+    }
+}

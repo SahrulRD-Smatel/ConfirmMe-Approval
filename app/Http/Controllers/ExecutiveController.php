@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 class ExecutiveController extends Controller
 {
     private const OVERDUE_DAYS = 7;
+    private const FINALIZED_SPENDING_STATUSES = ['approved', 'completed', 'paid'];
 
     protected ApprovalWorkflowService $workflowService;
 
@@ -73,8 +74,8 @@ class ExecutiveController extends Controller
         // Monthly spending data (continuous 6 calendar months, filling empty months with 0)
         $monthlySpending = $this->buildSixMonthSpendingSeries();
 
-        // Division distribution (All approved documents with budget this year)
-        $divisionData = Document::where('status', 'approved')
+        // Division distribution (All finalized non-loan documents with budget this year, keeping completed/paid history)
+        $divisionData = $this->finalizedSpendingDocuments()
             ->whereNotNull('department')
             ->where('department', '!=', '')
             ->where('approved_at', '>=', now()->startOfYear())
@@ -103,16 +104,31 @@ class ExecutiveController extends Controller
             return round((($current - $last) / $last) * 100, 1);
         };
 
-        // Total Company Spending (from all approved documents)
-        $totalThisYear = Document::where('status', 'approved')->whereYear('approved_at', $year)->sum('approved_budget');
-        $totalThisMonth = Document::where('status', 'approved')->whereYear('approved_at', $year)->whereMonth('approved_at', $currentMonth)->sum('approved_budget');
-        $totalLastMonth = Document::where('status', 'approved')->whereYear('approved_at', $lastMonthYear)->whereMonth('approved_at', $lastMonth)->sum('approved_budget');
+        $sumFinalizedPeriod = function (?string $approvalType, int $targetYear, ?int $targetMonth = null): float {
+            $query = $this->finalizedSpendingDocuments()
+                ->whereYear('approved_at', $targetYear);
+
+            if ($approvalType === 'po') {
+                $query->whereIn('approval_type', ['po', 'po_internal']);
+            }
+
+            if ($targetMonth !== null) {
+                $query->whereMonth('approved_at', $targetMonth);
+            }
+
+            return (float) $query->sum('approved_budget');
+        };
+
+        // Total Company Spending (all finalized non-loan documents, preserving paid/completed history)
+        $totalThisYear = $sumFinalizedPeriod(null, $year);
+        $totalThisMonth = $sumFinalizedPeriod(null, $year, $currentMonth);
+        $totalLastMonth = $sumFinalizedPeriod(null, $lastMonthYear, $lastMonth);
         $totalGrowth = $calculateGrowth($totalThisMonth, $totalLastMonth);
 
-        // PO (External & Internal, both stored under approval_type='po' with po_category)
-        $poThisYear = Document::where('approval_type', 'po')->where('status', 'approved')->whereYear('approved_at', $year)->sum('approved_budget');
-        $poThisMonth = Document::where('approval_type', 'po')->where('status', 'approved')->whereYear('approved_at', $year)->whereMonth('approved_at', $currentMonth)->sum('approved_budget');
-        $poLastMonth = Document::where('approval_type', 'po')->where('status', 'approved')->whereYear('approved_at', $lastMonthYear)->whereMonth('approved_at', $lastMonth)->sum('approved_budget');
+        // PO (External & Internal, including POs that later transitioned to completed/paid)
+        $poThisYear = $sumFinalizedPeriod('po', $year);
+        $poThisMonth = $sumFinalizedPeriod('po', $year, $currentMonth);
+        $poLastMonth = $sumFinalizedPeriod('po', $lastMonthYear, $lastMonth);
         $poGrowth = $calculateGrowth($poThisMonth, $poLastMonth);
 
         // Invoice
@@ -364,7 +380,7 @@ class ExecutiveController extends Controller
             ? "CAST(strftime('%Y', approved_at) AS INTEGER)"
             : 'YEAR(approved_at)';
 
-        $rows = Document::where('status', 'approved')
+        $rows = $this->finalizedSpendingDocuments()
             ->where('approved_at', '>=', $sixMonthsStart)
             ->where('approved_budget', '>', 0)
             ->select(
@@ -391,6 +407,19 @@ class ExecutiveController extends Controller
         }
 
         return $series;
+    }
+
+    /**
+     * Scope documents to finalized non-loan requests so approved spending and PO
+     * totals stay counted after transitioning to completed or paid.
+     */
+    private function finalizedSpendingDocuments(): Builder
+    {
+        return Document::whereIn('status', self::FINALIZED_SPENDING_STATUSES)
+            ->where(function (Builder $query) {
+                $query->whereNull('approval_type')
+                    ->orWhere('approval_type', '!=', 'loan');
+            });
     }
 
     private function orderPendingApprovals(Builder $query): Builder

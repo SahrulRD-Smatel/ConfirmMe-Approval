@@ -44,7 +44,7 @@
                     <div>
                         <p class="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">{{ __('Total Budget') }}</p>
                         <h3 class="text-3xl font-bold text-gray-900 dark:text-white mb-1 truncate" title="Rp {{ number_format($budgetKPIs['total'], 0, ',', '.') }}">
-                            Rp {{ number_format($budgetKPIs['total'] / 1000000000, 1, ',', '.') }} M
+                            {{ format_compact_idr($budgetKPIs['total']) }}
                         </h3>
                     </div>
                     <div class="p-2.5 bg-primary-50 dark:bg-primary-950/50 rounded-xl text-primary-600 dark:text-primary-400 shrink-0">
@@ -61,8 +61,8 @@
                 <div class="flex justify-between items-start mb-4">
                     <div>
                         <p class="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">{{ __('Committed (PO)') }}</p>
-                        <h3 class="text-3xl font-bold text-gray-900 dark:text-white mb-1 truncate">
-                            Rp {{ number_format($budgetKPIs['committed'] / 1000000, 0, ',', '.') }} Jt
+                        <h3 class="text-3xl font-bold text-gray-900 dark:text-white mb-1 truncate" title="Rp {{ number_format($budgetKPIs['committed'], 0, ',', '.') }}">
+                            {{ format_compact_idr($budgetKPIs['committed']) }}
                         </h3>
                     </div>
                     <div class="p-2.5 bg-blue-50 dark:bg-blue-950/50 rounded-xl text-blue-600 dark:text-blue-400 shrink-0">
@@ -85,8 +85,8 @@
                 <div class="flex justify-between items-start mb-4">
                     <div>
                         <p class="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">{{ __('Terpakai (Actual)') }}</p>
-                        <h3 class="text-3xl font-bold text-gray-900 dark:text-white mb-1 truncate">
-                            {{ $budgetKPIs['used'] == 0 ? 'Rp 0' : 'Rp ' . number_format($budgetKPIs['used'] / 1000000, 0, ',', '.') . ' Jt' }}
+                        <h3 class="text-3xl font-bold text-gray-900 dark:text-white mb-1 truncate" title="Rp {{ number_format($budgetKPIs['used'], 0, ',', '.') }}">
+                            {{ format_compact_idr($budgetKPIs['used']) }}
                         </h3>
                     </div>
                     <div class="p-2.5 bg-amber-50 dark:bg-amber-950/50 rounded-xl text-amber-600 dark:text-amber-400 shrink-0">
@@ -110,7 +110,7 @@
                     <div>
                         <p class="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">{{ __('Sisa Budget') }}</p>
                         <h3 class="text-3xl font-bold text-gray-900 dark:text-white mb-1 truncate" title="Rp {{ number_format($budgetKPIs['remaining'], 0, ',', '.') }}">
-                            {{ $budgetKPIs['remaining'] == 0 ? 'Rp 0' : 'Rp ' . number_format($budgetKPIs['remaining'] / 1000000000, 1, ',', '.') . ' M' }}
+                            {{ format_compact_idr($budgetKPIs['remaining']) }}
                         </h3>
                     </div>
                     <div class="p-2.5 bg-green-50 dark:bg-green-950/50 rounded-xl text-green-600 dark:text-green-400 shrink-0">
@@ -217,8 +217,8 @@
             <x-ui.card>
                 <div class="flex justify-between items-center mb-4">
                     <h3 class="font-semibold text-gray-900 dark:text-white">{{ __('Invoice Outstanding') }}</h3>
-                    <span class="text-xs font-bold text-red-600 bg-red-50 dark:bg-red-900/30 px-2 py-1 rounded">
-                        {{ $outstandingTotal == 0 ? 'Rp 0' : 'Rp ' . number_format($outstandingTotal / 1000000, 0, ',', '.') . ' Jt' }}
+                    <span class="text-xs font-bold text-red-600 bg-red-50 dark:bg-red-900/30 px-2 py-1 rounded" title="Rp {{ number_format($outstandingTotal, 0, ',', '.') }}">
+                        {{ format_compact_idr($outstandingTotal) }}
                     </span>
                 </div>
                 <div class="space-y-3">
@@ -249,8 +249,8 @@
             <x-ui.card>
                 <div class="flex justify-between items-center mb-4">
                     <h3 class="font-semibold text-gray-900 dark:text-white">{{ __('Pending Invoice (PO)') }}</h3>
-                    <span class="text-xs font-bold text-blue-600 bg-blue-50 dark:bg-blue-900/30 px-2 py-1 rounded">
-                        {{ $pendingPOTotal == 0 ? 'Rp 0' : 'Rp ' . number_format($pendingPOTotal / 1000000, 0, ',', '.') . ' Jt' }}
+                    <span class="text-xs font-bold text-blue-600 bg-blue-50 dark:bg-blue-900/30 px-2 py-1 rounded" title="Rp {{ number_format($pendingPOTotal, 0, ',', '.') }}">
+                        {{ format_compact_idr($pendingPOTotal) }}
                     </span>
                 </div>
                 <div class="space-y-3">
@@ -294,7 +294,7 @@
             <div class="grid grid-cols-2 md:grid-cols-5 gap-4 divide-x divide-gray-100 dark:divide-gray-700">
                 <div class="px-4">
                     <p class="text-xs text-gray-500">{{ __('Total Outstanding') }}</p>
-                    <p class="text-xl font-semibold tracking-tight text-gray-900 dark:text-white">{{ $loanStats['total_outstanding'] == 0 ? 'Rp 0' : 'Rp ' . number_format($loanStats['total_outstanding'] / 1000000, 1, ',', '.') . ' Jt' }}</p>
+                    <p class="text-xl font-semibold tracking-tight text-gray-900 dark:text-white" title="Rp {{ number_format($loanStats['total_outstanding'], 0, ',', '.') }}">{{ format_compact_idr($loanStats['total_outstanding']) }}</p>
                 </div>
                 <div class="px-4">
                     <p class="text-xs text-gray-500">{{ __('Aktif') }}</p>
@@ -308,7 +308,7 @@
                 </div>
                 <div class="px-4">
                     <p class="text-xs text-gray-500">{{ __('Total Cair') }}</p>
-                    <p class="text-xl font-bold text-green-600">{{ $loanStats['total_disbursed'] == 0 ? 'Rp 0' : 'Rp ' . number_format($loanStats['total_disbursed'] / 1000000, 1, ',', '.') . ' Jt' }}</p>
+                    <p class="text-xl font-bold text-green-600" title="Rp {{ number_format($loanStats['total_disbursed'], 0, ',', '.') }}">{{ format_compact_idr($loanStats['total_disbursed']) }}</p>
                 </div>
                 <div class="px-4 flex items-center justify-end">
                     <x-ui.button href="{{ route('finance.loans.index') }}" size="sm" variant="primary">{{ __('Detail Loans') }}</x-ui.button>
@@ -321,22 +321,43 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
+            const formatRupiahCompact = (val) => {
+                if (!val) return 'Rp 0';
+                const abs = Math.abs(val);
+                const compact = (num) => parseFloat(num.toFixed(1)).toString().replace('.', ',');
+                if (abs >= 1000000000) return 'Rp ' + compact(val / 1000000000) + ' M';
+                if (abs >= 1000000) return 'Rp ' + compact(val / 1000000) + ' Jt';
+                if (abs >= 1000) return 'Rp ' + Math.round(val / 1000) + ' Rb';
+                return 'Rp ' + new Intl.NumberFormat('id-ID').format(val);
+            };
+            const formatRupiahExact = (val) => 'Rp ' + new Intl.NumberFormat('id-ID').format(val || 0);
+
             // Chart Configs
             const chartOptions = {
                 responsive: true,
                 maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: function (ctx) {
+                                const prefix = ctx.dataset.label ? ctx.dataset.label + ': ' : '';
+                                return prefix + formatRupiahExact(ctx.raw);
+                            }
+                        }
+                    }
+                },
                 scales: {
                     y: {
                         beginAtZero: true,
                         grid: { display: true, color: 'rgba(0,0,0,0.03)', drawBorder: false },
-                        ticks: { 
-                            callback: function (val) { return (val / 1000000).toFixed(0) + 'M'; },
+                        ticks: {
+                            callback: function (val) { return formatRupiahCompact(val); },
                             color: '#9ca3af',
                             font: { size: 10 }
                         }
                     },
-                    x: { 
+                    x: {
                         grid: { display: false },
                         ticks: { color: '#9ca3af', font: { size: 10 } }
                     }
@@ -352,8 +373,8 @@
                     data: {
                         labels: @json($budgetChartData['labels']),
                         datasets: [
-                            { label: 'Budget', data: @json($budgetChartData['budget']), backgroundColor: 'rgba(99, 102, 241, 0.15)', hoverBackgroundColor: 'rgba(99, 102, 241, 0.25)', borderRadius: 6, barPercentage: 0.6 },
-                            { label: 'Used', data: @json($budgetChartData['used']), backgroundColor: '#6366f1', borderRadius: 6, barPercentage: 0.6 }
+                            { label: @json(__('Total Budget')), data: @json($budgetChartData['budget']), backgroundColor: 'rgba(99, 102, 241, 0.15)', hoverBackgroundColor: 'rgba(99, 102, 241, 0.25)', borderRadius: 6, barPercentage: 0.6 },
+                            { label: @json(__('Terpakai')), data: @json($budgetChartData['used']), backgroundColor: '#6366f1', borderRadius: 6, barPercentage: 0.6 }
                         ]
                     },
                     options: chartOptions
@@ -374,7 +395,7 @@
                         labels: @json($cashFlowData['labels']),
                         datasets: [
                             {
-                                label: 'Out',
+                                label: @json(__('Total Pembayaran')),
                                 data: @json($cashFlowData['used']),
                                 borderColor: '#0ea5e9',
                                 backgroundColor: gradientFill,
@@ -406,7 +427,16 @@
                         responsive: true,
                         maintainAspectRatio: false,
                         cutout: '70%',
-                        plugins: { legend: { display: false } }
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    label: function (ctx) {
+                                        return (ctx.label ? ctx.label + ': ' : '') + formatRupiahExact(ctx.raw);
+                                    }
+                                }
+                            }
+                        }
                     }
                 });
             }

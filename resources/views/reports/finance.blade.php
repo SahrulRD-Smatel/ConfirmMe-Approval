@@ -1,17 +1,7 @@
 @php
     if (!function_exists('smartMoney')) {
         function smartMoney($value) {
-            $abs = abs($value);
-            if ($abs >= 1000000000000) {
-                return 'Rp ' . number_format($value / 1000000000000, 1, ',', '.') . ' T';
-            } elseif ($abs >= 1000000000) {
-                return 'Rp ' . number_format($value / 1000000000, 1, ',', '.') . ' M';
-            } elseif ($abs >= 1000000) {
-                return 'Rp ' . number_format($value / 1000000, 1, ',', '.') . ' Jt';
-            } elseif ($abs >= 1000) {
-                return 'Rp ' . number_format($value / 1000, 0, ',', '.') . ' Rb';
-            }
-            return 'Rp ' . number_format($value, 0, ',', '.');
+            return format_compact_idr($value);
         }
     }
 @endphp

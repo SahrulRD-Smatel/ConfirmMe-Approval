@@ -9,6 +9,7 @@ use App\Models\Document;
 use App\Models\Budget;
 use App\Traits\PdfPageCounter;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Barryvdh\DomPDF\Facade\Pdf;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
@@ -115,14 +116,14 @@ class PurchaseOrderController extends Controller
         $po = PurchaseOrder::create([
             'document_id' => $validated['document_id'],
             'vendor_name' => $validated['vendor_name'],
-            'vendor_address' => $validated['vendor_address'],
-            'vendor_phone' => $validated['vendor_phone'],
-            'vendor_email' => $validated['vendor_email'],
+            'vendor_address' => $validated['vendor_address'] ?? null,
+            'vendor_phone' => $validated['vendor_phone'] ?? null,
+            'vendor_email' => $validated['vendor_email'] ?? null,
             'order_date' => $validated['order_date'],
-            'expected_delivery_date' => $validated['expected_delivery_date'],
+            'expected_delivery_date' => $validated['expected_delivery_date'] ?? null,
             'tax_amount' => $taxAmount,
-            'terms_conditions' => $validated['terms_conditions'],
-            'notes' => $validated['notes'],
+            'terms_conditions' => $validated['terms_conditions'] ?? null,
+            'notes' => $validated['notes'] ?? null,
             'subtotal' => $subtotal,
             'total_amount' => $totalAmount,
             'created_by' => auth()->id(),
@@ -275,19 +276,21 @@ class PurchaseOrderController extends Controller
             return back()->with('error', 'PO sudah diterbitkan sebelumnya!');
         }
 
-        $po->update([
-            'status' => 'issued',
-            'approval_hash' => hash('sha256', $po->po_number . now()->toISOString()),
-        ]);
+        DB::transaction(function () use ($po) {
+            $po->update([
+                'status' => 'issued',
+                'approval_hash' => hash('sha256', $po->po_number . now()->toISOString()),
+            ]);
 
-        // Auto-commit budget saat PO diterbitkan
-        $this->commitBudget($po);
+            // Reconcile committed budget to exact PO amount without double-counting
+            $this->commitBudget($po);
+        });
 
         return back()->with('success', 'Purchase Order berhasil diterbitkan!');
     }
 
     /**
-     * Commit budget when PO is issued
+     * Commit or reconcile budget when PO is issued
      */
     protected function commitBudget(PurchaseOrder $po): void
     {
@@ -295,13 +298,10 @@ class PurchaseOrderController extends Controller
             return;
         }
 
-        $budget = Budget::active()
-            ->forYear(date('Y'))
-            ->forDepartment($po->document->department)
-            ->first();
+        $budget = Budget::resolveForDocument($po->document);
 
         if ($budget) {
-            $budget->increment('committed_budget', $po->total_amount);
+            $budget->syncCommitmentForDocument($po->document, (float) $po->total_amount, requireSufficientFunds: false);
         }
     }
 

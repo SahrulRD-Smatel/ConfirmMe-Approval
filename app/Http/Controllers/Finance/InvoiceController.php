@@ -298,10 +298,7 @@ class InvoiceController extends Controller
 
             // Revert budget changes if there was budget impact
             if ($invoice->document) {
-                $budget = Budget::active()
-                    ->forYear(date('Y'))
-                    ->forDepartment($invoice->document->department)
-                    ->first();
+                $budget = Budget::resolveForDocument($invoice->document);
 
                 if ($budget) {
                     // Revert used_amount (jika ada partial payment sebelumnya)
@@ -334,10 +331,7 @@ class InvoiceController extends Controller
             return;
         }
 
-        $budget = Budget::active()
-            ->forYear(date('Y'))
-            ->forDepartment($invoice->document->department)
-            ->first();
+        $budget = Budget::resolveForDocument($invoice->document);
 
         if ($budget) {
             // Increment used_budget (money spent)

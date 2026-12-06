@@ -76,6 +76,8 @@ class ApprovalLog extends Model
             'paid' => 'Dibayar',
             'po_generated' => 'PO Dibuat',
             'invoice_generated' => 'Invoice Dibuat',
+            'budget_committed' => 'Anggaran Dipesan',
+            'budget_adjusted' => 'Penyesuaian Anggaran',
             default => ucfirst(str_replace('_', ' ', $this->action)),
         };
     }
@@ -96,6 +98,8 @@ class ApprovalLog extends Model
             'paid' => 'banknotes',
             'po_generated' => 'document-text',
             'invoice_generated' => 'receipt-percent',
+            'budget_committed' => 'lock-closed',
+            'budget_adjusted' => 'adjustments-horizontal',
             default => 'information-circle',
         };
     }
@@ -114,6 +118,8 @@ class ApprovalLog extends Model
             'updated' => 'yellow',
             'completed' => 'emerald',
             'paid' => 'purple',
+            'budget_committed' => 'blue',
+            'budget_adjusted' => 'amber',
             default => 'gray',
         };
     }

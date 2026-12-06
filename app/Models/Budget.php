@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class Budget extends Model
 {
@@ -118,9 +120,148 @@ class Budget extends Model
     /**
      * Scope by department
      */
-    public function scopeForDepartment($query, string $department)
+    public function scopeForDepartment($query, ?string $department)
     {
         return $query->where('department', $department);
+    }
+
+    /**
+     * Resolve the active budget belonging to a document's department and fiscal year.
+     */
+    public static function resolveForDocument(?Document $document, ?int $preferredYear = null): ?self
+    {
+        if (!$document || empty($document->department)) {
+            return null;
+        }
+
+        $targetYear = $preferredYear ?? ($document->approved_at?->year ?? (int) date('Y'));
+        $budget = self::active()
+            ->forYear($targetYear)
+            ->forDepartment($document->department)
+            ->first();
+
+        if (!$budget && $targetYear !== (int) date('Y')) {
+            $budget = self::active()
+                ->forYear((int) date('Y'))
+                ->forDepartment($document->department)
+                ->first();
+        }
+
+        return $budget;
+    }
+
+    /**
+     * Synchronize committed_budget idempotently for a document so approval
+     * completion and PO issuance never double-commit the same funds.
+     */
+    public function syncCommitmentForDocument(
+        Document $document,
+        float $targetAmount,
+        bool $requireSufficientFunds = false
+    ): float {
+        $targetAmount = max(0.0, round($targetAmount, 2));
+
+        $appliedDelta = DB::transaction(function () use ($document, $targetAmount, $requireSufficientFunds) {
+            $lockedBudget = self::whereKey($this->id)->lockForUpdate()->first();
+            if (!$lockedBudget) {
+                return 0.0;
+            }
+
+            $hasLogsTable = Schema::hasTable('approval_logs');
+            $alreadyCommitted = $lockedBudget->resolveCommittedAmountForDocument($document, $hasLogsTable);
+            $delta = round($targetAmount - $alreadyCommitted, 2);
+
+            if (abs($delta) < 0.01) {
+                return 0.0;
+            }
+
+            if ($delta > 0) {
+                if ($requireSufficientFunds && !$lockedBudget->hasSufficientFunds($delta)) {
+                    return 0.0;
+                }
+
+                $lockedBudget->increment('committed_budget', $delta);
+                $applied = $delta;
+                $action = $alreadyCommitted > 0 ? 'budget_adjusted' : 'budget_committed';
+            } else {
+                $release = min(abs($delta), max(0.0, (float) ($lockedBudget->committed_budget ?? 0)));
+                if ($release <= 0) {
+                    return 0.0;
+                }
+
+                $lockedBudget->decrement('committed_budget', $release);
+                $applied = -$release;
+                $action = 'budget_adjusted';
+            }
+
+            if ($hasLogsTable) {
+                ApprovalLog::create([
+                    'document_id' => $document->id,
+                    'user_id' => auth()->id() ?? $document->user_id ?? 1,
+                    'action' => $action,
+                    'from_status' => $document->status,
+                    'to_status' => $document->status,
+                    'description' => sprintf(
+                        '%s (%s): Rp %s',
+                        $action === 'budget_committed' ? 'Anggaran berkomitmen' : 'Penyesuaian komitmen anggaran',
+                        $lockedBudget->code ?? $lockedBudget->department,
+                        number_format(abs($applied), 0, ',', '.')
+                    ),
+                    'metadata' => [
+                        'budget_id' => $lockedBudget->id,
+                        'delta' => $applied,
+                        'target_amount' => $targetAmount,
+                    ],
+                    'ip_address' => request()?->ip(),
+                    'user_agent' => request()?->userAgent(),
+                ]);
+            }
+
+            return $applied;
+        });
+
+        $this->refresh();
+
+        return $appliedDelta;
+    }
+
+    /**
+     * Resolve how much budget is currently tracked as committed for the document.
+     */
+    protected function resolveCommittedAmountForDocument(Document $document, bool $hasLogsTable): float
+    {
+        if ($hasLogsTable) {
+            $logs = ApprovalLog::where('document_id', $document->id)
+                ->whereIn('action', ['budget_committed', 'budget_adjusted'])
+                ->orderBy('id')
+                ->get()
+                ->filter(function (ApprovalLog $log) {
+                    $meta = is_array($log->metadata) ? $log->metadata : [];
+                    return (int) ($meta['budget_id'] ?? $this->id) === (int) $this->id;
+                });
+
+            if ($logs->isNotEmpty()) {
+                $summed = $logs->sum(function (ApprovalLog $log) {
+                    $meta = is_array($log->metadata) ? $log->metadata : [];
+                    return (float) ($meta['delta'] ?? $meta['committed_amount'] ?? 0);
+                });
+
+                return max(0.0, round($summed, 2));
+            }
+        }
+
+        // Legacy fallback for documents finalized before approval_logs budget tracking
+        $approvedBudget = (float) ($document->approved_budget ?? 0);
+        $wasWorkflowApproved = in_array($document->approval_type, ['po', 'po_internal'], true)
+            && $approvedBudget > 0
+            && $document->approved_at !== null
+            && $document->approvals()->where('status', 'approved')->exists();
+
+        if ($wasWorkflowApproved && (float) ($this->committed_budget ?? 0) >= $approvedBudget) {
+            return round($approvedBudget, 2);
+        }
+
+        return 0.0;
     }
 
     /**

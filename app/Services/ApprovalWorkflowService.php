@@ -672,13 +672,10 @@ class ApprovalWorkflowService
      */
     protected function commitBudget(Document $document, float $amount): void
     {
-        $budget = \App\Models\Budget::active()
-            ->forYear(date('Y'))
-            ->forDepartment($document->department)
-            ->first();
+        $budget = \App\Models\Budget::resolveForDocument($document);
 
-        if ($budget && $budget->hasSufficientFunds($amount)) {
-            $budget->increment('committed_budget', $amount);
+        if ($budget) {
+            $budget->syncCommitmentForDocument($document, $amount, requireSufficientFunds: true);
         }
     }
 

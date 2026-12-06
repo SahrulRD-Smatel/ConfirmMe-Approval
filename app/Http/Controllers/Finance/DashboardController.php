@@ -34,7 +34,7 @@ class DashboardController extends Controller
         // Chart Data
         $budgetChartData = $this->getBudgetChartData($currentYear);
         $cashFlowData = $this->getCashFlowData($currentYear);
-        $distributionData = $this->getDistributionData();
+        $distributionData = $this->getDistributionData((int) $currentYear);
 
         // Approval Queue
         $approvalQueue = $this->getApprovalQueue();
@@ -187,12 +187,21 @@ class DashboardController extends Controller
     }
 
     /**
-     * Get distribution data (by department)
+     * Get distribution data (by department for active fiscal year)
      */
-    protected function getDistributionData(): array
+    protected function getDistributionData(int $year): array
     {
         $data = Invoice::where('invoices.status', 'paid')
+            ->where(function ($q) use ($year) {
+                $q->whereYear('invoices.paid_at', $year)
+                    ->orWhere(function ($q2) use ($year) {
+                        $q2->whereNull('invoices.paid_at')
+                            ->whereYear('invoices.created_at', $year);
+                    });
+            })
             ->join('documents', 'invoices.document_id', '=', 'documents.id')
+            ->whereNotNull('documents.department')
+            ->where('documents.department', '!=', '')
             ->selectRaw('documents.department, SUM(invoices.total_amount) as total')
             ->groupBy('documents.department')
             ->get();

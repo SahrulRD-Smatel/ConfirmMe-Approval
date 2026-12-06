@@ -337,6 +337,69 @@ class ExecutiveDashboardTest extends TestCase
         $auditPage->assertSee('DOC-AUD-REJ');
     }
 
+    public function test_paid_and_completed_documents_remain_in_executive_totals_while_repaid_loans_are_excluded(): void
+    {
+        Document::create([
+            'document_number' => 'DOC-PO-PAID',
+            'title' => 'Pengadaan Server Lunas',
+            'approval_type' => 'po',
+            'status' => 'paid',
+            'department' => 'IT',
+            'estimated_budget' => 10000000,
+            'approved_budget' => 10000000,
+            'approved_at' => now(),
+            'user_id' => $this->requester->id,
+        ]);
+
+        Document::create([
+            'document_number' => 'DOC-PO-COMP',
+            'title' => 'Pengadaan Internal Selesai',
+            'approval_type' => 'po',
+            'po_category' => 'internal',
+            'status' => 'completed',
+            'department' => 'Operations',
+            'estimated_budget' => 5000000,
+            'approved_budget' => 5000000,
+            'approved_at' => now(),
+            'user_id' => $this->requester->id,
+        ]);
+
+        Document::create([
+            'document_number' => 'DOC-ONLY-APP',
+            'title' => 'Biaya Operasional',
+            'approval_type' => 'only',
+            'status' => 'approved',
+            'department' => 'IT',
+            'estimated_budget' => 2000000,
+            'approved_budget' => 2000000,
+            'approved_at' => now(),
+            'user_id' => $this->requester->id,
+        ]);
+
+        Document::create([
+            'document_number' => 'DOC-LOAN-PAID',
+            'title' => 'Pinjaman Karyawan Lunas',
+            'approval_type' => 'loan',
+            'status' => 'paid',
+            'department' => 'IT',
+            'estimated_budget' => 8000000,
+            'approved_budget' => 8000000,
+            'approved_at' => now(),
+            'user_id' => $this->requester->id,
+        ]);
+
+        $response = $this->actingAs($this->presdir)->get(route('executive.dashboard'));
+        $response->assertOk();
+
+        $financeStats = $response->viewData('financeStats');
+        $this->assertEquals(17000000.0, (float) $financeStats['total']['value']);
+        $this->assertEquals(15000000.0, (float) $financeStats['po']['value']);
+
+        $divisionTotals = $response->viewData('divisionData')->pluck('total', 'department');
+        $this->assertEquals(12000000.0, (float) ($divisionTotals['IT'] ?? 0));
+        $this->assertEquals(5000000.0, (float) ($divisionTotals['Operations'] ?? 0));
+    }
+
     private function createIsolatedSchema(): void
     {
         Schema::create('users', function (Blueprint $table) {
