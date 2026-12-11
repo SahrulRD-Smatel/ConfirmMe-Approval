@@ -8,6 +8,7 @@ use App\Models\AuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 class UserController extends Controller
 {
@@ -16,7 +17,7 @@ class UserController extends Controller
      */
     public function index(Request $request)
     {
-        $users = User::with('roles')
+        $users = User::with('roles', 'permissions')
             ->withCount(['documents', 'approvalActions', 'pendingApprovals', 'leaveRequests'])
             ->when($request->filled('search'), function ($q) use ($request) {
                 $q->where(function ($query) use ($request) {
@@ -47,8 +48,12 @@ class UserController extends Controller
      */
     public function create()
     {
-        $roles = Role::all();
-        return view('admin.users.form', compact('roles'));
+        $roles = Role::with('permissions')->get();
+        $permGroups = RoleController::groupedPermissions();
+        $directPermissions = [];
+        $rolePermissionsMap = $roles->mapWithKeys(fn($r) => [$r->name => $r->permissions->pluck('name')->values()]);
+
+        return view('admin.users.form', compact('roles', 'permGroups', 'directPermissions', 'rolePermissionsMap'));
     }
 
     /**
@@ -65,6 +70,9 @@ class UserController extends Controller
             'position' => 'nullable|string|max:100',
             'phone' => 'nullable|string|max:20',
             'role' => 'required|exists:roles,name',
+            'sync_direct_permissions' => 'nullable|boolean',
+            'direct_permissions' => 'nullable|array',
+            'direct_permissions.*' => 'exists:permissions,name',
         ]);
 
         $user = User::create([
@@ -79,6 +87,10 @@ class UserController extends Controller
         ]);
 
         $user->assignRole($validated['role']);
+        if ($request->boolean('sync_direct_permissions') || !empty($validated['direct_permissions'])) {
+            $user->syncPermissions(array_values($validated['direct_permissions'] ?? []));
+        }
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
         $user->refresh();
 
         AuditLog::log('created', $user, [], $this->snapshot($user));
@@ -102,6 +114,7 @@ class UserController extends Controller
             'position' => $user->position,
             'phone' => $user->phone,
             'role' => $user->roles()->pluck('name')->sort()->implode(', ') ?: null,
+            'direct_permissions' => $user->getDirectPermissions()->pluck('name')->sort()->implode(', ') ?: null,
             'is_active' => (bool) $user->is_active,
         ];
     }
@@ -120,8 +133,12 @@ class UserController extends Controller
      */
     public function edit(User $user)
     {
-        $roles = Role::all();
-        return view('admin.users.form', compact('user', 'roles'));
+        $roles = Role::with('permissions')->get();
+        $permGroups = RoleController::groupedPermissions();
+        $directPermissions = $user->getDirectPermissions()->pluck('name')->toArray();
+        $rolePermissionsMap = $roles->mapWithKeys(fn($r) => [$r->name => $r->permissions->pluck('name')->values()]);
+
+        return view('admin.users.form', compact('user', 'roles', 'permGroups', 'directPermissions', 'rolePermissionsMap'));
     }
 
     /**
@@ -138,6 +155,9 @@ class UserController extends Controller
             'position' => 'nullable|string|max:100',
             'phone' => 'nullable|string|max:20',
             'role' => 'required|exists:roles,name',
+            'sync_direct_permissions' => 'nullable|boolean',
+            'direct_permissions' => 'nullable|array',
+            'direct_permissions.*' => 'exists:permissions,name',
         ]);
 
         $before = $this->snapshot($user);
@@ -157,6 +177,10 @@ class UserController extends Controller
         }
 
         $user->syncRoles([$validated['role']]);
+        if ($request->boolean('sync_direct_permissions')) {
+            $user->syncPermissions(array_values($validated['direct_permissions'] ?? []));
+        }
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
         $user->refresh();
         $after = $this->snapshot($user);
 
@@ -194,6 +218,7 @@ class UserController extends Controller
         AuditLog::log('deleted', $user, $oldValues, ['_target' => "{$user->name} ({$user->email})"]);
 
         $user->roles()->detach();
+        $user->permissions()->detach();
         $user->delete();
 
         return redirect()->route('admin.users.index')

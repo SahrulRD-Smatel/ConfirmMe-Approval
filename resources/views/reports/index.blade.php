@@ -20,6 +20,12 @@
                     class="hover:scale-105 transition-transform">
                     {{ __('Laporan Keuangan') }}
                 </x-ui.button>
+                @if(feature_active('module_bpd') && auth()->user()->can('view-bpd-report'))
+                <x-ui.button href="{{ route('reports.bpd.index') }}" variant="secondary" icon="presentation-chart-bar"
+                    class="hover:scale-105 transition-transform">
+                    {{ __('Laporan BPD') }}
+                </x-ui.button>
+                @endif
                 @can('export-reports')
                 <x-ui.button href="{{ route('reports.export') }}" variant="secondary" icon="arrow-down-tray"
                     class="hover:scale-105 transition-transform">

@@ -240,11 +240,22 @@
         @endcan
 
         {{-- Reports - Dynamic via Permissions --}}
-        @if(auth()->user()->can('view-reports'))
+        @php
+            $canViewGeneralReports = auth()->user()->can('view-reports');
+            $canViewBpdReport = feature_active('module_bpd') && auth()->user()->can('view-bpd-report');
+        @endphp
+        @if($canViewGeneralReports || $canViewBpdReport)
             <x-sidebar-section title="{{ __('Laporan') }}" :collapsed="$sidebarCollapsed ?? false">
-                <x-sidebar-link :href="route('reports.index')" :active="request()->routeIs('reports.*')" icon="chart-bar">
-                    {{ __('Laporan') }}
-                </x-sidebar-link>
+                @if($canViewGeneralReports)
+                    <x-sidebar-link :href="route('reports.index')" :active="request()->routeIs('reports.*') && !request()->routeIs('reports.bpd.*')" icon="chart-bar">
+                        {{ __('Laporan') }}
+                    </x-sidebar-link>
+                @endif
+                @if($canViewBpdReport)
+                    <x-sidebar-link :href="route('reports.bpd.index')" :active="request()->routeIs('reports.bpd.*')" icon="presentation-chart-bar">
+                        {{ __('Laporan BPD') }}
+                    </x-sidebar-link>
+                @endif
             </x-sidebar-section>
         @endif
 

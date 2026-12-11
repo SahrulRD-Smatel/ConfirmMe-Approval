@@ -11,18 +11,19 @@ use Spatie\Permission\Models\Permission;
 class RoleController extends Controller
 {
     /**
-     * Helper to group permissions dynamically
+     * Helper to group permissions dynamically for roles and direct user assignments.
      */
-    private function getGroupedPermissions()
+    public static function groupedPermissions(): array
     {
         $permissions = Permission::orderBy('name')->pluck('name');
-        
+
         $groups = [];
         foreach ($permissions as $perm) {
+            $meta = self::getPermissionLabel($perm);
             $data = [
                 'name' => $perm,
-                'label' => self::getPermissionLabel($perm)['label'],
-                'type' => self::getPermissionLabel($perm)['type'],
+                'label' => $meta['label'],
+                'type' => $meta['type'],
             ];
 
             if (str_contains($perm, 'executive')) {
@@ -33,7 +34,7 @@ class RoleController extends Controller
                 $groups[__('Keuangan')][] = $data;
             } elseif (str_contains($perm, 'attendance') || str_contains($perm, 'menu-my-leaves') || str_contains($perm, 'menu-office-locations') || str_contains($perm, 'menu-announcements')) {
                 $groups[__('HR & Absensi')][] = $data;
-            } elseif (str_contains($perm, 'reports')) {
+            } elseif (str_contains($perm, 'reports') || str_contains($perm, 'bpd')) {
                 $groups[__('Laporan')][] = $data;
             } elseif (str_contains($perm, 'users') || str_contains($perm, 'roles') || str_contains($perm, 'workflow') || str_contains($perm, 'templates') || str_contains($perm, 'features') || str_contains($perm, 'departments') || str_contains($perm, 'audit-log')) {
                 $groups[__('Administrasi')][] = $data;
@@ -41,8 +42,13 @@ class RoleController extends Controller
                 $groups[__('Lainnya')][] = $data;
             }
         }
-        
+
         return $groups;
+    }
+
+    private function getGroupedPermissions()
+    {
+        return self::groupedPermissions();
     }
 
     public static function getPermissionLabel(string $perm): array
@@ -90,6 +96,9 @@ class RoleController extends Controller
             
             'view-reports' => ['type' => 'MENU', 'label' => 'Laporan Utama'],
             'export-reports' => ['type' => 'FITUR', 'label' => 'Export Laporan (PDF/Excel)'],
+            'view-bpd-report' => ['type' => 'MENU', 'label' => 'Laporan BPD (Bulanan & Tahunan)'],
+            'manage-bpd-report' => ['type' => 'FITUR', 'label' => 'Kelola Data & Top-Up BPD'],
+            'export-bpd-report' => ['type' => 'FITUR', 'label' => 'Export Laporan BPD (PDF/Excel)'],
         ];
 
         return $labels[$perm] ?? ['type' => 'FITUR', 'label' => ucwords(str_replace('-', ' ', $perm))];

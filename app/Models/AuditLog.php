@@ -29,6 +29,7 @@ class AuditLog extends Model
         'exported' => ['label' => 'Data Diekspor', 'icon' => 'arrow-down-tray', 'color' => 'blue'],
         'imported' => ['label' => 'Data Diimpor', 'icon' => 'arrow-up-tray', 'color' => 'blue'],
         'attendance_imported' => ['label' => 'Impor Absensi', 'icon' => 'arrow-up-tray', 'color' => 'blue'],
+        'bpd_imported' => ['label' => 'Impor Laporan BPD', 'icon' => 'arrow-up-tray', 'color' => 'blue'],
     ];
 
     private const MODEL_LABELS = [
@@ -38,12 +39,16 @@ class AuditLog extends Model
         'DocumentTemplate' => 'Template Dokumen',
         'WorkflowSetting' => 'Konfigurasi Workflow',
         'Document' => 'Dokumen',
+        'BpdPeriod' => 'Periode BPD',
+        'BpdTopup' => 'Penambahan Anggaran BPD',
+        'BpdExpense' => 'Pengeluaran BPD',
     ];
 
     private const FIELD_LABELS = [
         'name' => 'Nama',
         'email' => 'Email',
         'role' => 'Role',
+        'direct_permissions' => 'Izin Khusus User',
         'department' => 'Departemen',
         'position' => 'Jabatan',
         'employee_id' => 'ID Karyawan',
@@ -81,6 +86,23 @@ class AuditLog extends Model
         'failed_records' => 'Data Gagal',
         'file_name' => 'Nama File',
         'file_size_kb' => 'Ukuran File (KB)',
+        'opening_balance' => 'Saldo Awal',
+        'manual_opening_balance' => 'Saldo Awal Manual',
+        'closing_balance' => 'Sisa Anggaran',
+        'total_topup' => 'Penambahan Anggaran',
+        'total_expense' => 'Total Pengeluaran',
+        'status' => 'Status',
+        'topup_date' => 'Tanggal Top-Up',
+        'expense_date' => 'Tanggal Transaksi',
+        'amount' => 'Nominal',
+        'unit_cost' => 'Biaya Satuan',
+        'quantity' => 'Jumlah',
+        'total_amount' => 'Total Biaya',
+        'person_name' => 'Personil / Keterangan',
+        'project_name' => 'Nama Project',
+        'category' => 'Kategori',
+        'title' => 'Judul / Akomodasi',
+        'notes' => 'Catatan',
     ];
 
     protected $fillable = [
@@ -277,6 +299,10 @@ class AuditLog extends Model
             return function_exists('role_label') ? role_label($value) : $value;
         }
 
+        if ($key === 'status' && in_array((string) $value, ['open', 'closed'], true)) {
+            return $value === 'closed' ? __('Terkunci') : __('Terbuka');
+        }
+
         if ($key === 'reason') {
             return match ($value) {
                 'invalid_credentials' => __('Email atau kata sandi salah'),
@@ -414,10 +440,24 @@ class AuditLog extends Model
             return $fileName ? __('Impor Absensi') . ": {$fileName}" : __('Impor Absensi');
         }
 
+        if ($this->event === 'bpd_imported') {
+            $fileName = $new['file_name'] ?? null;
+
+            return $fileName ? __('Impor Laporan BPD') . ": {$fileName}" : __('Impor Laporan BPD');
+        }
+
         if (isset($new['feature_key']) || isset($old['feature_key'])) {
             $label = $resolvedName ?? ($new['feature_key'] ?? $old['feature_key']);
 
             return __('Fitur Sistem') . ": {$label}";
+        }
+
+        if (!empty($new['_target'])) {
+            return (string) $new['_target'];
+        }
+
+        if (!empty($old['_target'])) {
+            return (string) $old['_target'];
         }
 
         if (!empty($new['email'])) {

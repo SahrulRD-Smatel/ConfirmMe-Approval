@@ -16,9 +16,18 @@
     </x-slot>
 
     <form action="{{ isset($user) ? route('admin.users.update', $user) : route('admin.users.store') }}" method="POST"
-        class="mx-auto w-full max-w-6xl">
+        class="mx-auto w-full max-w-6xl"
+        x-data="{
+            selectedRole: @js(old('role', isset($user) ? ($user->roles->first()?->name ?? '') : '')),
+            rolePerms: @js($rolePermissionsMap ?? []),
+            hasRolePerm(perm) {
+                const list = this.rolePerms[this.selectedRole] || [];
+                return list.includes(perm);
+            }
+        }">
         @csrf
         @if(isset($user)) @method('PUT') @endif
+        <input type="hidden" name="sync_direct_permissions" value="1">
 
         <x-ui.card class="space-y-7">
         <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.18fr)_minmax(18rem,0.82fr)]">
@@ -102,6 +111,68 @@
                         </div>
                     </div>
                 </section>
+
+                @if(!empty($permGroups))
+                <section class="overflow-hidden rounded-[1.75rem] border border-gray-200/80 bg-white/95 shadow-soft-lg shadow-gray-900/[0.025] dark:border-gray-800/80 dark:bg-gray-900/95">
+                    <div class="border-b border-gray-200/80 px-6 py-5 dark:border-gray-800/80">
+                        <div class="flex items-start gap-3">
+                            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary-50 text-primary-600 dark:bg-primary-900/30 dark:text-primary-400">
+                                <x-icon name="shield-check" class="h-5 w-5" />
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-primary-600 dark:text-primary-400">{{ __('04 / Direct Permissions') }}</p>
+                                <h2 class="mt-1 text-lg font-semibold tracking-tight text-gray-900 dark:text-white">{{ __('Izin Tambahan Khusus User') }}</h2>
+                                <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">{{ __('Opsional. Gunakan bagian ini untuk memberi akses khusus (misalnya Laporan BPD) kepada pengguna tertentu saja tanpa mengubah izin Role yang dipakai bersama.') }}</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="space-y-3 p-6">
+                        @php
+                            $checkedDirect = old('sync_direct_permissions') ? old('direct_permissions', []) : ($directPermissions ?? []);
+                        @endphp
+                        @foreach($permGroups as $groupName => $groupPerms)
+                            @php
+                                $groupCheckedCount = collect($groupPerms)->filter(fn($p) => in_array($p['name'], $checkedDirect))->count();
+                                $defaultOpen = $groupName === __('Laporan') || $groupCheckedCount > 0;
+                            @endphp
+                            <details {{ $defaultOpen ? 'open' : '' }} class="group/perm overflow-hidden rounded-2xl border border-gray-200/80 bg-gray-50/60 dark:border-gray-800 dark:bg-gray-800/40">
+                                <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-gray-800 dark:text-gray-200 [&::-webkit-details-marker]:hidden">
+                                    <div class="flex items-center gap-2">
+                                        <span>{{ $groupName }}</span>
+                                        @if($groupCheckedCount > 0)
+                                            <span class="rounded-full bg-primary-50 px-2 py-0.5 text-[10px] font-bold text-primary-700 dark:bg-primary-900/40 dark:text-primary-300">
+                                                +{{ $groupCheckedCount }} {{ __('khusus') }}
+                                            </span>
+                                        @endif
+                                    </div>
+                                    <x-icon name="chevron-down" class="h-4 w-4 text-gray-400 transition-transform group-open/perm:rotate-180" />
+                                </summary>
+                                <div class="grid grid-cols-1 gap-2.5 border-t border-gray-200/70 bg-white p-4 dark:border-gray-800 dark:bg-gray-900/60 sm:grid-cols-2">
+                                    @foreach($groupPerms as $perm)
+                                        <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-gray-200/80 p-3 transition hover:border-primary-200 hover:bg-primary-50/40 dark:border-gray-800 dark:hover:border-primary-800">
+                                            <input type="checkbox"
+                                                name="direct_permissions[]"
+                                                value="{{ $perm['name'] }}"
+                                                {{ in_array($perm['name'], $checkedDirect) ? 'checked' : '' }}
+                                                class="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500">
+                                            <div class="min-w-0 flex-1">
+                                                <div class="flex flex-wrap items-center gap-1.5">
+                                                    <span class="text-xs font-semibold text-gray-900 dark:text-white">{{ __($perm['label']) }}</span>
+                                                    <span x-show="hasRolePerm('{{ $perm['name'] }}')" x-cloak
+                                                        class="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                                                        {{ __('Aktif dari Role') }}
+                                                    </span>
+                                                </div>
+                                                <p class="mt-0.5 text-[10px] font-mono text-gray-400">{{ $perm['name'] }}</p>
+                                            </div>
+                                        </label>
+                                    @endforeach
+                                </div>
+                            </details>
+                        @endforeach
+                    </div>
+                </section>
+                @endif
             </div>
 
             <div class="space-y-6 lg:sticky lg:top-6">
@@ -121,7 +192,7 @@
                     <div class="space-y-5 p-6">
                         <div>
                             <label class="mb-2 block text-sm font-semibold text-gray-700 dark:text-gray-200">{{ __('Role') }} <span class="text-danger-500">*</span></label>
-                            <select name="role" required
+                            <select name="role" required x-model="selectedRole"
                                 class="block h-12 w-full rounded-xl border border-primary-200 bg-white px-4 text-sm text-gray-900 outline-none transition focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10 dark:border-primary-800 dark:bg-gray-900 dark:text-white">
                                 <option value="">{{ __('Pilih Role') }}</option>
                                 @foreach($roles as $role)

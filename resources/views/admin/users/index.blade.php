@@ -97,6 +97,9 @@
                                         @foreach($user->roles as $role)
                                             <x-ui.badge status="info">{{ role_label($role->name) }}</x-ui.badge>
                                         @endforeach
+                                        @if($user->permissions->isNotEmpty())
+                                            <x-ui.badge status="yellow">+{{ $user->permissions->count() }} {{ __('Izin Khusus') }}</x-ui.badge>
+                                        @endif
                                     </div>
                                 </td>
                                 <td class="border-b border-gray-100 px-6 py-4 dark:border-gray-800/70">

@@ -67,7 +67,7 @@ window.confirmAction = (event, message, options = {}) => {
 
     return Swal.fire({
         title: options.title || (isDanger ? 'Konfirmasi Tindakan' : 'Konfirmasi'),
-        html: message,
+        ...(options.plainText ? { text: message } : { html: message }),
         icon: options.icon || (isDanger ? 'warning' : 'question'),
         showCancelButton: true,
         focusCancel: true,

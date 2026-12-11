@@ -53,6 +53,9 @@ class DatabaseSeeder extends Seeder
             // Report permissions
             'view-reports',
             'export-reports',
+            'view-bpd-report',
+            'manage-bpd-report',
+            'export-bpd-report',
 
             // Attendance permissions
             'manage-attendance',

@@ -71,7 +71,7 @@
         }
 
         .event-created, .event-activated, .event-login, .event-restored { background: #dcfce7; color: #166534; }
-        .event-updated, .event-duplicated, .event-attendance_imported { background: #dbeafe; color: #1e40af; }
+        .event-updated, .event-duplicated, .event-attendance_imported, .event-bpd_imported, .event-exported { background: #dbeafe; color: #1e40af; }
         .event-deleted, .event-deactivated, .event-login_failed { background: #fee2e2; color: #991b1b; }
         .event-reset, .event-password_reset { background: #fef3c7; color: #92400e; }
         .event-approved { background: #dcfce7; color: #166534; }

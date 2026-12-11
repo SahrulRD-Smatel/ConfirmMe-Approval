@@ -9,6 +9,7 @@ use App\Http\Controllers\ArchiveController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\BpdReportController;
 
 use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\Finance\BudgetController;
@@ -148,6 +149,28 @@ Route::middleware(['auth', 'verified', 'active', 'has_role'])->group(function ()
         Route::get('/documents', [ReportController::class, 'documents'])->name('documents');
         Route::get('/finance', [ReportController::class, 'finance'])->name('finance');
         Route::get('/export', [ReportController::class, 'export'])->name('export')->middleware('can:export-reports');
+    });
+
+    // BPD Reports (Dynamic - Feature & Permission isolated from Finance/General Reports)
+    Route::prefix('reports/bpd')->name('reports.bpd.')->middleware(['feature:module_bpd', 'can:view-bpd-report'])->group(function () {
+        Route::get('/', [BpdReportController::class, 'index'])->name('index');
+        Route::get('/import-template', [BpdReportController::class, 'downloadImportTemplate'])->name('import-template');
+        Route::get('/export-pdf', [BpdReportController::class, 'exportPdf'])->name('export-pdf')->middleware('can:export-bpd-report');
+        Route::get('/export-xlsx', [BpdReportController::class, 'exportXlsx'])->name('export-xlsx')->middleware('can:export-bpd-report');
+        Route::get('/topups/{topup}/attachment', [BpdReportController::class, 'viewTopupAttachment'])->name('topups.attachment');
+        Route::get('/expenses/{expense}/receipt', [BpdReportController::class, 'viewExpenseReceipt'])->name('expenses.receipt');
+
+        Route::middleware('can:manage-bpd-report')->group(function () {
+            Route::post('/period', [BpdReportController::class, 'storeOrUpdatePeriod'])->name('period.store');
+            Route::patch('/period/{period}/toggle-lock', [BpdReportController::class, 'toggleLock'])->name('period.toggle-lock');
+            Route::post('/topups', [BpdReportController::class, 'storeTopup'])->name('topups.store');
+            Route::put('/topups/{topup}', [BpdReportController::class, 'updateTopup'])->name('topups.update');
+            Route::delete('/topups/{topup}', [BpdReportController::class, 'destroyTopup'])->name('topups.destroy');
+            Route::post('/expenses', [BpdReportController::class, 'storeExpense'])->name('expenses.store');
+            Route::put('/expenses/{expense}', [BpdReportController::class, 'updateExpense'])->name('expenses.update');
+            Route::delete('/expenses/{expense}', [BpdReportController::class, 'destroyExpense'])->name('expenses.destroy');
+            Route::post('/import', [BpdReportController::class, 'import'])->name('import');
+        });
     });
 
     // Finance Routes (Dynamic - Permissions based)

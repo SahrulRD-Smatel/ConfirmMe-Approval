@@ -183,13 +183,21 @@ class User extends Authenticatable
      */
     public function getHistoricalRecordsCount(): int
     {
-        return $this->documents()->count()
+        $count = $this->documents()->count()
             + $this->approvalActions()->count()
             + $this->pendingApprovals()->count()
             + \App\Models\PurchaseOrder::where('created_by', $this->id)->count()
             + \App\Models\Invoice::where('created_by', $this->id)->count()
             + \App\Models\EmployeeLoan::where('employee_id', $this->id)->orWhere('created_by', $this->id)->count()
             + $this->leaveRequests()->count();
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('bpd_periods')) {
+            $count += \App\Models\BpdPeriod::where('created_by', $this->id)->count()
+                + \App\Models\BpdTopup::where('created_by', $this->id)->count()
+                + \App\Models\BpdExpense::where('created_by', $this->id)->count();
+        }
+
+        return $count;
     }
 
     /**

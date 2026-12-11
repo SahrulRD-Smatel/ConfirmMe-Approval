@@ -160,6 +160,7 @@
 
             // Handle form submissions
             document.addEventListener('submit', function(e) {
+                if (e.defaultPrevented) return;
                 loader.classList.remove('done');
                 loader.style.width = '0';
                 loader.offsetHeight;
