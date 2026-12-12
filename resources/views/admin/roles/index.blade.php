@@ -34,7 +34,7 @@
         @foreach($roles as $role)
         @php
             $rolePerms = $role->permissions->pluck('name')->toArray();
-            $isProtected = in_array($role->name, ['admin','staff','supervisor','hrd','direktur','finance','purchasing','direktur_operasional','hrd_coordinator','manager','direktur_hr','direktur_finance','direktur_it','direktur_sales','presiden_direktur']);
+            $isProtected = in_array($role->name, \App\Http\Controllers\Admin\RoleController::PROTECTED_ROLES, true);
             
             // Standard flat icon & neutral styling
             $icon = 'users';
@@ -84,7 +84,9 @@
                             <x-icon name="pencil" class="h-4 w-4" />
                         </a>
                         @if(!$isProtected)
-                        <form action="{{ route('admin.roles.destroy', $role) }}" method="POST" @click.stop onsubmit="confirmAction(event, '{{ __('Hapus role') }} {{ $role->name }} {{ __('beserta hak aksesnya?') }}')">
+                        <form action="{{ route('admin.roles.destroy', $role) }}" method="POST" @click.stop
+                            data-confirm-message="{{ __('Hapus role :name beserta hak aksesnya?', ['name' => $role->name]) }}"
+                            onsubmit="confirmAction(event, this.dataset.confirmMessage, { isDanger: true, plainText: true })">
                             @csrf @method('DELETE')
                             <button type="submit" class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-danger-50 text-danger-600 transition-colors hover:bg-danger-100 dark:bg-danger-900/20 dark:hover:bg-danger-900/40" data-tip="{{ __('Hapus Role') }}" aria-label="{{ __('Hapus Role') }}">
                                 <x-icon name="trash" class="h-4 w-4" />
@@ -109,10 +111,10 @@
                                 $groupPermNames = array_column($groupPerms, 'name');
                                 $activeInGroup = array_intersect($groupPermNames, $rolePerms);
                                 $hasAny = count($activeInGroup) > 0;
-                                $isAll = count($activeInGroup) === count($groupPerms);
+                                $isAll = count($groupPerms) > 0 && count($activeInGroup) === count($groupPerms);
                             @endphp
 
-                            <div class="flex max-h-72 min-h-0 flex-col overflow-hidden rounded-2xl border border-gray-200/80 bg-white p-3.5 shadow-sm transition-colors dark:border-gray-800/80 dark:bg-gray-900 {{ $hasAny ? 'ring-1 ring-primary-500/20' : 'opacity-75' }}">
+                            <div class="relative flex max-h-72 min-h-0 flex-col overflow-hidden rounded-2xl border border-gray-200/80 bg-white p-3.5 shadow-sm transition-colors dark:border-gray-800/80 dark:bg-gray-900 {{ $hasAny ? 'ring-1 ring-primary-500/20' : 'opacity-75' }}">
                                 @if($isAll)
                                     <div class="absolute top-0 right-0 w-16 h-16 overflow-hidden">
                                         <div class="absolute transform rotate-45 bg-emerald-500 text-white text-[9px] font-bold py-1 right-[-35px] top-[15px] w-[120px] text-center shadow-soft">

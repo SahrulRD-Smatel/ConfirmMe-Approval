@@ -29,15 +29,18 @@
                     <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-4">{{ __('Informasi Role') }}</h3>
                     
                     <div class="space-y-4">
+                        @php
+                            $isProtectedRole = isset($role) && in_array($role->name, \App\Http\Controllers\Admin\RoleController::PROTECTED_ROLES, true);
+                        @endphp
                         <div>
                             <label class="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">{{ __('Nama Role') }} <span class="text-danger-500">*</span></label>
                             <input type="text" name="name" value="{{ old('name', $role->name ?? '') }}" required
-                                   {{ isset($role) && in_array($role->name, ['admin', 'staff', 'supervisor', 'hrd', 'direktur', 'finance', 'purchasing', 'direktur_operasional', 'hrd_coordinator', 'manager', 'direktur_hr', 'direktur_finance', 'direktur_it', 'direktur_sales', 'presiden_direktur']) ? 'readonly' : '' }}
-                                   class="block w-full px-4 py-3 border border-gray-200/80 dark:border-gray-700/80 rounded-xl bg-gray-50/80 dark:bg-gray-900/50 text-gray-900 dark:text-white focus:outline-none focus:ring-4 focus:ring-primary-500/20/10 transition-all font-medium
-                                          {{ isset($role) && in_array($role->name, ['admin', 'staff', 'supervisor', 'hrd', 'direktur', 'finance', 'purchasing', 'direktur_operasional', 'hrd_coordinator', 'manager', 'direktur_hr', 'direktur_finance', 'direktur_it', 'direktur_sales', 'presiden_direktur']) ? 'opacity-75 cursor-not-allowed' : '' }}">
+                                   {{ $isProtectedRole ? 'readonly' : '' }}
+                                   class="block w-full px-4 py-3 border border-gray-200/80 dark:border-gray-700/80 rounded-xl bg-gray-50/80 dark:bg-gray-900/50 text-gray-900 dark:text-white focus:outline-none focus:ring-4 focus:ring-primary-500/20 transition-all font-medium
+                                          {{ $isProtectedRole ? 'opacity-75 cursor-not-allowed' : '' }}">
                             @error('name')<p class="mt-2 text-sm text-danger-600 font-medium">{{ $message }}</p>@enderror
                             
-                            @if(isset($role) && in_array($role->name, ['admin', 'staff', 'supervisor', 'hrd', 'direktur', 'finance', 'purchasing', 'direktur_operasional', 'hrd_coordinator', 'manager', 'direktur_hr', 'direktur_finance', 'direktur_it', 'direktur_sales', 'presiden_direktur']))
+                            @if($isProtectedRole)
                                 <p class="text-xs text-amber-600 dark:text-amber-400 mt-2 flex items-start gap-1">
                                     <x-icon name="shield-check" class="w-4 h-4 flex-shrink-0" />
                                     {{ __('Nama role sistem tidak dapat diubah.') }}
@@ -64,9 +67,19 @@
                 @foreach($permGroups as $groupName => $groupPerms)
                 <div x-data="{ 
                         groupOpen: true,
+                        allSelected: false,
+                        init() {
+                            this.$nextTick(() => this.syncSelectAll());
+                        },
+                        syncSelectAll() {
+                            const checkboxes = Array.from(this.$root.querySelectorAll('input.perm-checkbox'));
+                            this.allSelected = checkboxes.length > 0 && checkboxes.every(cb => cb.checked);
+                        },
                         toggleAll(e) {
-                            const checkboxes = this.$root.querySelectorAll('input[type=checkbox]:not(.group-toggle)');
-                            checkboxes.forEach(cb => cb.checked = e.target.checked);
+                            const checked = e.target.checked;
+                            const checkboxes = this.$root.querySelectorAll('input.perm-checkbox');
+                            checkboxes.forEach(cb => cb.checked = checked);
+                            this.allSelected = checked;
                         }
                      }" 
                      class="bg-white/80 dark:bg-gray-800/80 backdrop-blur-xl rounded-2xl border border-gray-200/50 dark:border-gray-700/50 overflow-hidden shadow-soft">
@@ -75,11 +88,12 @@
                     <div class="bg-gray-50/80 dark:bg-gray-800/80 px-6 py-4 flex items-center justify-between border-b border-gray-100 dark:border-gray-700/50 cursor-pointer" @click="groupOpen = !groupOpen">
                         <div class="flex items-center gap-3">
                             <div class="w-10 h-10 rounded-xl bg-white dark:bg-gray-900 flex items-center justify-center shadow-soft text-primary-600">
-                                @if($groupName == 'Dokumen') <x-icon name="document-text" class="w-5 h-5" />
-                                @elseif($groupName == 'Keuangan') <x-icon name="banknotes" class="w-5 h-5" />
-                                @elseif($groupName == 'Laporan') <x-icon name="presentation-chart-bar" class="w-5 h-5" />
-                                @elseif($groupName == 'HR & Absensi') <x-icon name="user-group" class="w-5 h-5" />
-                                @elseif($groupName == 'Administrasi') <x-icon name="cog-6-tooth" class="w-5 h-5" />
+                                @if($groupName === __('Dokumen')) <x-icon name="document-text" class="w-5 h-5" />
+                                @elseif($groupName === __('Keuangan')) <x-icon name="banknotes" class="w-5 h-5" />
+                                @elseif($groupName === __('Laporan')) <x-icon name="presentation-chart-bar" class="w-5 h-5" />
+                                @elseif($groupName === __('HR & Absensi')) <x-icon name="user-group" class="w-5 h-5" />
+                                @elseif($groupName === __('Administrasi')) <x-icon name="cog-6-tooth" class="w-5 h-5" />
+                                @elseif($groupName === __('Eksekutif')) <x-icon name="chart-bar-square" class="w-5 h-5" />
                                 @else <x-icon name="squares-2x2" class="w-5 h-5" /> @endif
                             </div>
                             <div>
@@ -92,7 +106,7 @@
                             <label class="flex items-center gap-2 cursor-pointer group">
                                 <span class="text-xs font-semibold text-gray-500 group-hover:text-primary-600 transition-colors">{{ __('PILIH SEMUA') }}</span>
                                 <div class="relative inline-flex items-center">
-                                    <input type="checkbox" class="sr-only peer group-toggle" @change="toggleAll">
+                                    <input type="checkbox" class="sr-only peer group-toggle" :checked="allSelected" @change="toggleAll">
                                     <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-primary-600"></div>
                                 </div>
                             </label>
@@ -109,17 +123,20 @@
                             @foreach($groupPerms as $permData)
                                 @php 
                                     $permName = $permData['name'];
-                                    $hasPerm = isset($role) ? ($role->relationLoaded('permissions') ? $role->permissions->contains('name', $permName) : $role->hasPermissionTo($permName)) : false; 
+                                    $hasOldSubmission = old('_token') !== null;
+                                    $hasPerm = $hasOldSubmission
+                                        ? in_array($permName, (array) old('permissions', []), true)
+                                        : (isset($role) ? ($role->relationLoaded('permissions') ? $role->permissions->contains('name', $permName) : $role->hasPermissionTo($permName)) : false);
                                     $badgeLabel = $permData['type'];
                                     $badgeClass = $badgeLabel == 'FITUR' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-400' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-400';
                                 @endphp
-                                <label class="flex items-center justify-between group cursor-pointer p-3 rounded-xl hover:bg-primary-50/60 dark:hover:bg-gray-800/80/50 transition-colors border border-transparent hover:border-gray-100 dark:hover:border-gray-700/50">
+                                <label class="flex items-center justify-between group cursor-pointer p-3 rounded-xl hover:bg-primary-50/60 dark:hover:bg-gray-800/60 transition-colors border border-transparent hover:border-gray-100 dark:hover:border-gray-700/50">
                                     <span class="text-sm font-medium text-gray-700 dark:text-gray-300 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors flex items-center gap-2">
-                                        {{ $permData['label'] }}
+                                        {{ __($permData['label']) }}
                                         <span class="px-1.5 py-0.5 rounded text-[9px] font-bold {{ $badgeClass }}">{{ $badgeLabel }}</span>
                                     </span>
                                     <div class="relative inline-flex items-center">
-                                        <input type="checkbox" name="permissions[]" value="{{ $permName }}" class="sr-only peer" {{ $hasPerm ? 'checked' : '' }}>
+                                        <input type="checkbox" name="permissions[]" value="{{ $permName }}" @change="syncSelectAll()" class="sr-only peer perm-checkbox" {{ $hasPerm ? 'checked' : '' }}>
                                         <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-primary-500"></div>
                                     </div>
                                 </label>

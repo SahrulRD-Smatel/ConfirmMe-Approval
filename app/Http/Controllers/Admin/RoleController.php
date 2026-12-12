@@ -10,14 +10,43 @@ use Spatie\Permission\Models\Permission;
 
 class RoleController extends Controller
 {
+    public const PROTECTED_ROLES = [
+        'admin',
+        'staff',
+        'supervisor',
+        'hrd',
+        'direktur',
+        'finance',
+        'purchasing',
+        'direktur_operasional',
+        'hrd_coordinator',
+        'manager',
+        'direktur_hr',
+        'direktur_finance',
+        'direktur_it',
+        'direktur_sales',
+        'presiden_direktur',
+    ];
+
     /**
      * Helper to group permissions dynamically for roles and direct user assignments.
+     *
+     * @return array<string, array<int, array{name: string, label: string, type: string}>>
      */
     public static function groupedPermissions(): array
     {
         $permissions = Permission::orderBy('name')->pluck('name');
 
-        $groups = [];
+        $orderedBuckets = [
+            __('Dokumen') => [],
+            __('Keuangan') => [],
+            __('Laporan') => [],
+            __('HR & Absensi') => [],
+            __('Administrasi') => [],
+            __('Eksekutif') => [],
+            __('Lainnya') => [],
+        ];
+
         foreach ($permissions as $perm) {
             $meta = self::getPermissionLabel($perm);
             $data = [
@@ -27,23 +56,23 @@ class RoleController extends Controller
             ];
 
             if (str_contains($perm, 'executive')) {
-                $groups[__('Eksekutif')][] = $data;
+                $orderedBuckets[__('Eksekutif')][] = $data;
+            } elseif (str_contains($perm, 'report') || str_contains($perm, 'bpd')) {
+                $orderedBuckets[__('Laporan')][] = $data;
             } elseif (str_contains($perm, 'document') || str_contains($perm, 'menu-archive') || str_contains($perm, 'menu-team-documents') || str_contains($perm, 'menu-bulk-approval') || str_contains($perm, '2fa')) {
-                $groups[__('Dokumen')][] = $data;
-            } elseif (str_contains($perm, 'budget') || str_contains($perm, 'po') || str_contains($perm, 'invoice') || str_contains($perm, 'purchasing') || str_contains($perm, 'menu-my-loans')) {
-                $groups[__('Keuangan')][] = $data;
+                $orderedBuckets[__('Dokumen')][] = $data;
+            } elseif (str_contains($perm, 'budget') || preg_match('/(^|-)po($|-)/', $perm) === 1 || str_contains($perm, 'invoice') || str_contains($perm, 'purchasing') || str_contains($perm, 'menu-my-loans')) {
+                $orderedBuckets[__('Keuangan')][] = $data;
             } elseif (str_contains($perm, 'attendance') || str_contains($perm, 'menu-my-leaves') || str_contains($perm, 'menu-office-locations') || str_contains($perm, 'menu-announcements')) {
-                $groups[__('HR & Absensi')][] = $data;
-            } elseif (str_contains($perm, 'reports') || str_contains($perm, 'bpd')) {
-                $groups[__('Laporan')][] = $data;
+                $orderedBuckets[__('HR & Absensi')][] = $data;
             } elseif (str_contains($perm, 'users') || str_contains($perm, 'roles') || str_contains($perm, 'workflow') || str_contains($perm, 'templates') || str_contains($perm, 'features') || str_contains($perm, 'departments') || str_contains($perm, 'audit-log')) {
-                $groups[__('Administrasi')][] = $data;
+                $orderedBuckets[__('Administrasi')][] = $data;
             } else {
-                $groups[__('Lainnya')][] = $data;
+                $orderedBuckets[__('Lainnya')][] = $data;
             }
         }
 
-        return $groups;
+        return array_filter($orderedBuckets, fn(array $items) => !empty($items));
     }
 
     private function getGroupedPermissions()
@@ -208,6 +237,10 @@ class RoleController extends Controller
             'permissions.*' => 'exists:permissions,name',
         ]);
 
+        if (in_array($role->name, self::PROTECTED_ROLES, true) && $validated['name'] !== $role->name) {
+            return back()->withInput()->with('error', __('Nama role sistem tidak dapat diubah.'));
+        }
+
         $oldName = $role->name;
         $oldPermissions = $role->permissions()->pluck('name')->sort()->values()->all();
         $newPermissions = collect($validated['permissions'] ?? [])->unique()->sort()->values()->all();
@@ -246,11 +279,16 @@ class RoleController extends Controller
      */
     public function destroy(Role $role)
     {
-        // Prevent deletion of default roles
-        $protectedRoles = ['admin', 'staff', 'supervisor', 'hrd', 'direktur', 'finance', 'purchasing', 'direktur_operasional', 'hrd_coordinator', 'manager', 'direktur_hr', 'direktur_finance', 'direktur_it', 'direktur_sales', 'presiden_direktur'];
-
-        if (in_array($role->name, $protectedRoles)) {
+        if (in_array($role->name, self::PROTECTED_ROLES, true)) {
             return back()->with('error', 'Role default tidak dapat dihapus!');
+        }
+
+        $assignedUsersCount = $role->users()->count();
+        if ($assignedUsersCount > 0) {
+            return back()->with('error', __(
+                'Role ":name" tidak dapat dihapus karena masih digunakan oleh :count pengguna. Silakan pindahkan pengguna terlebih dahulu di Manajemen User.',
+                ['name' => role_label($role->name), 'count' => $assignedUsersCount]
+            ));
         }
 
         $oldValues = [

@@ -563,6 +563,56 @@ class BpdReportTest extends TestCase
         $this->assertSame('Laporan BPD Tahunan 2025 (PDF)', $exportAudit->target_summary);
     }
 
+    public function test_role_permission_grouping_isolates_reports_and_bpd_from_finance_po_substring(): void
+    {
+        $groups = \App\Http\Controllers\Admin\RoleController::groupedPermissions();
+
+        $laporanKey = __('Laporan');
+        $keuanganKey = __('Keuangan');
+
+        $this->assertArrayHasKey($laporanKey, $groups);
+        $laporanNames = array_column($groups[$laporanKey], 'name');
+        $this->assertContains('view-reports', $laporanNames);
+        $this->assertContains('export-reports', $laporanNames);
+        $this->assertContains('view-bpd-report', $laporanNames);
+        $this->assertContains('manage-bpd-report', $laporanNames);
+        $this->assertContains('export-bpd-report', $laporanNames);
+
+        if (isset($groups[$keuanganKey])) {
+            $keuanganNames = array_column($groups[$keuanganKey], 'name');
+            $this->assertNotContains('view-reports', $keuanganNames);
+            $this->assertNotContains('export-reports', $keuanganNames);
+            $this->assertNotContains('view-bpd-report', $keuanganNames);
+            $this->assertNotContains('manage-bpd-report', $keuanganNames);
+            $this->assertNotContains('export-bpd-report', $keuanganNames);
+        }
+
+        // Role & Izin create/edit pages render Laporan section properly without PO hijacking
+        $editResp = $this->actingAs($this->admin)->get(route('admin.roles.edit', Role::findByName('supervisor', 'web')));
+        $editResp->assertStatus(200);
+        $editResp->assertSee('Laporan BPD (Bulanan & Tahunan)');
+
+        // Custom dynamic role assigned to user cannot be deleted until users are reassigned
+        $customRole = Role::create(['name' => 'koordinator_bpd', 'guard_name' => 'web']);
+        $customRole->syncPermissions(['view-bpd-report']);
+        $this->otherSupervisor->assignRole($customRole);
+
+        $this->actingAs($this->admin)
+            ->delete(route('admin.roles.destroy', $customRole))
+            ->assertSessionHas('error');
+        $this->assertNotNull(Role::findByName('koordinator_bpd', 'web'));
+
+        // Protected system role cannot be renamed even via forged request
+        $spvRole = Role::findByName('supervisor', 'web');
+        $this->actingAs($this->admin)
+            ->put(route('admin.roles.update', $spvRole), [
+                'name' => 'supervisor_renamed',
+                'permissions' => ['create-document'],
+            ])
+            ->assertSessionHas('error');
+        $this->assertSame('supervisor', $spvRole->fresh()->name);
+    }
+
     private function createIsolatedSchema(): void
     {
         Schema::create('users', function (Blueprint $table) {
