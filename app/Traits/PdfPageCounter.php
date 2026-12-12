@@ -19,9 +19,10 @@ trait PdfPageCounter
      * @param  array   $data       Data to pass to the view
      * @param  string  $filename   Output filename
      * @param  string  $orientation Paper orientation ('portrait' or 'landscape')
+     * @param  string  $disposition Content-Disposition mode ('inline' or 'attachment')
      * @return \Illuminate\Http\Response
      */
-    protected function renderPdfWithPageCounter(string $viewName, array $data, string $filename, string $orientation = 'portrait')
+    protected function renderPdfWithPageCounter(string $viewName, array $data, string $filename, string $orientation = 'portrait', string $disposition = 'inline')
     {
         $orientation = $data['orientation'] ?? $orientation;
         $pdf = Pdf::loadView($viewName, $data);
@@ -60,7 +61,7 @@ trait PdfPageCounter
 
         return response($dompdf->output(), 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . $filename . '"',
+            'Content-Disposition' => $disposition . '; filename="' . $filename . '"',
         ]);
     }
 }

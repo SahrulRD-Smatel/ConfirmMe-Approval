@@ -591,6 +591,36 @@ class BpdAndFinanceSyncTest extends TestCase
         $this->assertEquals(7500000.0, (float) $fund->fresh()->used_fund);
     }
 
+    public function test_admin_user_and_role_forms_render_cleanly_with_correct_labels(): void
+    {
+        Permission::firstOrCreate(['name' => 'manage-roles', 'guard_name' => 'web']);
+        $this->admin->givePermissionTo('manage-roles');
+
+        $createResp = $this->actingAs($this->admin)->get(route('admin.users.create'));
+        $createResp->assertOk();
+        $createResp->assertSee('Simpan');
+        $createResp->assertDontSee('Menyimpan');
+
+        $editUserResp = $this->actingAs($this->admin)->get(route('admin.users.edit', $this->bpdManager));
+        $editUserResp->assertOk();
+        $editUserResp->assertSee('Simpan Perubahan');
+        $editUserResp->assertDontSee('Menyimpan');
+        $editUserResp->assertSee('Izin Tambahan Khusus User');
+        $editUserResp->assertSee('xl:grid-cols-3');
+
+        $rolesResp = $this->actingAs($this->admin)->get(route('admin.roles.index'));
+        $rolesResp->assertOk();
+        $rolesResp->assertDontSee('bg-amber-100');
+        $rolesResp->assertDontSee('bg-blue-100');
+
+        $spvRole = Role::findByName('supervisor', 'web');
+        $editRoleResp = $this->actingAs($this->admin)->get(route('admin.roles.edit', $spvRole));
+        $editRoleResp->assertOk();
+        $editRoleResp->assertSee('Simpan Konfigurasi');
+        $editRoleResp->assertDontSee('bg-amber-100');
+        $editRoleResp->assertDontSee('bg-blue-100');
+    }
+
     private function createFullSyncSchema(): void
     {
         Schema::create('users', function (Blueprint $table) {

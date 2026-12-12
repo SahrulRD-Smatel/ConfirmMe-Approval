@@ -25,7 +25,7 @@
             
             {{-- Left Panel: Role Information --}}
             <div class="lg:col-span-1">
-                <div class="bg-white/80 dark:bg-gray-800/80 backdrop-blur-xl rounded-2xl border border-gray-200/50 dark:border-gray-700/50 p-6 shadow-soft sticky top-24">
+                <div class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-6 shadow-soft sticky top-24">
                     <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-4">{{ __('Informasi Role') }}</h3>
                     
                     <div class="space-y-4">
@@ -41,7 +41,7 @@
                             @error('name')<p class="mt-2 text-sm text-danger-600 font-medium">{{ $message }}</p>@enderror
                             
                             @if($isProtectedRole)
-                                <p class="text-xs text-amber-600 dark:text-amber-400 mt-2 flex items-start gap-1">
+                                <p class="text-xs text-gray-600 dark:text-gray-400 mt-2 flex items-start gap-1">
                                     <x-icon name="shield-check" class="w-4 h-4 flex-shrink-0" />
                                     {{ __('Nama role sistem tidak dapat diubah.') }}
                                 </p>
@@ -82,10 +82,10 @@
                             this.allSelected = checked;
                         }
                      }" 
-                     class="bg-white/80 dark:bg-gray-800/80 backdrop-blur-xl rounded-2xl border border-gray-200/50 dark:border-gray-700/50 overflow-hidden shadow-soft">
+                     class="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden shadow-soft">
                     
                     {{-- Group Header --}}
-                    <div class="bg-gray-50/80 dark:bg-gray-800/80 px-6 py-4 flex items-center justify-between border-b border-gray-100 dark:border-gray-700/50 cursor-pointer" @click="groupOpen = !groupOpen">
+                    <div class="bg-gray-50 dark:bg-gray-900/50 px-6 py-4 flex items-center justify-between border-b border-gray-200 dark:border-gray-700 cursor-pointer" @click="groupOpen = !groupOpen">
                         <div class="flex items-center gap-3">
                             <div class="w-10 h-10 rounded-xl bg-white dark:bg-gray-900 flex items-center justify-center shadow-soft text-primary-600">
                                 @if($groupName === __('Dokumen')) <x-icon name="document-text" class="w-5 h-5" />
@@ -128,7 +128,9 @@
                                         ? in_array($permName, (array) old('permissions', []), true)
                                         : (isset($role) ? ($role->relationLoaded('permissions') ? $role->permissions->contains('name', $permName) : $role->hasPermissionTo($permName)) : false);
                                     $badgeLabel = $permData['type'];
-                                    $badgeClass = $badgeLabel == 'FITUR' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-400' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-400';
+                                    $badgeClass = $badgeLabel === 'MENU'
+                                        ? 'bg-primary-50 text-primary-700 border border-primary-200 dark:bg-primary-900/40 dark:text-primary-300 dark:border-primary-800'
+                                        : 'bg-gray-100 text-gray-700 border border-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:border-gray-600';
                                 @endphp
                                 <label class="flex items-center justify-between group cursor-pointer p-3 rounded-xl hover:bg-primary-50/60 dark:hover:bg-gray-800/60 transition-colors border border-transparent hover:border-gray-100 dark:hover:border-gray-700/50">
                                     <span class="text-sm font-medium text-gray-700 dark:text-gray-300 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors flex items-center gap-2">

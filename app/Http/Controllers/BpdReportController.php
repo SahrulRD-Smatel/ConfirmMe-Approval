@@ -9,7 +9,7 @@ use App\Models\BpdTopup;
 use App\Models\Budget;
 use App\Models\Document;
 use App\Services\BpdReportService;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Traits\PdfPageCounter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -19,6 +19,8 @@ use Rap2hpoutre\FastExcel\SheetCollection;
 
 class BpdReportController extends Controller
 {
+    use PdfPageCounter;
+
     public function __construct(protected BpdReportService $bpdService)
     {
     }
@@ -887,18 +889,17 @@ class BpdReportController extends Controller
         try {
             if ($mode === 'yearly') {
                 $annual = $this->bpdService->buildAnnualPayload($year);
-                $pdf = Pdf::loadView('reports.bpd.export-pdf', [
-                    'mode' => 'yearly',
-                    'year' => $year,
-                    'annual' => $annual,
-                    'generatedBy' => auth()->user()->name,
-                ])->setPaper('a4', 'portrait');
 
                 AuditLog::log('exported', null, [], [
                     '_target' => "Laporan BPD Tahunan {$year} (PDF)",
                 ]);
 
-                return $pdf->download("laporan-bpd-tahunan-{$year}.pdf");
+                return $this->renderPdfWithPageCounter('reports.bpd.export-pdf', [
+                    'mode' => 'yearly',
+                    'year' => $year,
+                    'annual' => $annual,
+                    'generatedBy' => auth()->user()->name,
+                ], "laporan-bpd-tahunan-{$year}.pdf", 'portrait', 'attachment');
             }
 
             $projectFilter = $request->get('project');
@@ -906,21 +907,21 @@ class BpdReportController extends Controller
             $search = $request->get('search');
 
             $monthly = $this->bpdService->buildMonthlyPayload($year, $month, $projectFilter, $categoryFilter, $search);
-            $pdf = Pdf::loadView('reports.bpd.export-pdf', [
+
+            AuditLog::log('exported', $monthly['period'], [], [
+                '_target' => "Laporan BPD {$monthly['period_label']} (PDF)",
+            ]);
+
+            return $this->renderPdfWithPageCounter('reports.bpd.export-pdf', [
                 'mode' => 'monthly',
                 'year' => $year,
                 'month' => $month,
                 'monthly' => $monthly,
                 'projectFilter' => $projectFilter,
                 'categoryFilter' => $categoryFilter,
+                'searchFilter' => $search,
                 'generatedBy' => auth()->user()->name,
-            ])->setPaper('a4', 'landscape');
-
-            AuditLog::log('exported', $monthly['period'], [], [
-                '_target' => "Laporan BPD {$monthly['period_label']} (PDF)",
-            ]);
-
-            return $pdf->download("laporan-bpd-{$year}-" . str_pad((string) $month, 2, '0', STR_PAD_LEFT) . '.pdf');
+            ], "laporan-bpd-{$year}-" . str_pad((string) $month, 2, '0', STR_PAD_LEFT) . '.pdf', 'portrait', 'attachment');
         } finally {
             app()->setLocale($previousLocale);
         }

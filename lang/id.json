@@ -1411,7 +1411,7 @@
     "Signed": "Signed",
     "Silakan masuk untuk melanjutkan ke dashboard Anda": "Silakan masuk untuk melanjutkan ke dashboard Anda",
     "silakan unduh melalui sistem.": "silakan unduh melalui sistem.",
-    "Simpan": "Menyimpan",
+    "Simpan": "Simpan",
     "Simpan Foto": "Simpan Foto",
     "Simpan Functional Roles": "Simpan Role Fungsional",
     "Simpan Hierarchy": "Simpan Hierarchy",
@@ -1745,5 +1745,8 @@
     "yang memerlukan persetujuan Anda": "yang memerlukan persetujuan Anda",
     "Yang Perlu Dilakukan:": "Yang Perlu Dilakukan:",
     "Your email address is unverified.": "Alamat email Anda belum diverifikasi.",
-    "Yth.": "Yth."
+    "Yth.": "Yth.",
+    "aktif per user": "aktif per user",
+    "izin": "izin",
+    "warisan Role": "warisan Role"
 }

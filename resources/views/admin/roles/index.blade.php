@@ -54,7 +54,7 @@
         @endphp
 
         <section x-data="{ open: false }"
-             class="group overflow-hidden rounded-[1.5rem] border border-gray-200/80 bg-white/95 shadow-soft-lg shadow-gray-900/[0.02] transition-all duration-300 dark:border-gray-800/80 dark:bg-gray-900/95">
+             class="group overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-soft transition-all duration-300 dark:border-gray-700 dark:bg-gray-800">
             {{-- Header (Clickable) --}}
             <div @click="open = !open"
                     class="flex w-full items-center justify-between gap-4 p-4 text-left transition-colors hover:bg-gray-50/80 focus:outline-none focus:ring-4 focus:ring-inset focus:ring-primary-500/10 sm:p-5 cursor-pointer">
@@ -140,8 +140,10 @@
                                             @php
                                                 $badgeLabel = $permData['type'];
                                                 $badgeClass = $hasPerm
-                                                    ? ($badgeLabel == 'FITUR' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-400' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-400')
-                                                    : 'bg-gray-100 text-gray-400 dark:bg-gray-800 dark:text-gray-500';
+                                                    ? ($badgeLabel === 'MENU'
+                                                        ? 'bg-primary-50 text-primary-700 border border-primary-200 dark:bg-primary-900/40 dark:text-primary-300 dark:border-primary-800'
+                                                        : 'bg-gray-100 text-gray-700 border border-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:border-gray-600')
+                                                    : 'bg-gray-100 text-gray-400 border border-gray-200 dark:bg-gray-800 dark:text-gray-500 dark:border-gray-700';
                                             @endphp
                                             @if($hasPerm)
                                                 <div class="group/item flex min-w-0 items-start gap-2 rounded-lg px-1.5 py-1 text-xs transition-colors hover:bg-emerald-50/70 dark:hover:bg-emerald-900/10">
@@ -172,7 +174,7 @@
                     </div>
                 </div>
 
-                <div class="flex justify-end border-t border-gray-200/80 bg-white/60 px-4 py-3 dark:border-gray-800/80 dark:bg-gray-900/60 sm:px-5">
+                <div class="flex justify-end border-t border-gray-200 bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-800 sm:px-5">
                     <x-ui.button href="{{ route('admin.roles.edit', $role) }}" variant="secondary" icon="pencil" class="shadow-sm">
                         {{ __('Ubah Konfigurasi Akses') }}
                     </x-ui.button>
