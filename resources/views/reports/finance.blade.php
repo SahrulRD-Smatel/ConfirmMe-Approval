@@ -208,6 +208,7 @@
         </div>
 
         {{-- Loan Summary --}}
+        @if(feature_active('module_loan'))
         <div class="bg-white dark:bg-gray-800 rounded-xl p-5 border border-gray-200/80 dark:border-gray-700/80 shadow-soft">
             <div class="flex items-center justify-between mb-4">
                 <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ __('Pinjaman Karyawan') }}</h2>
@@ -247,6 +248,37 @@
                 </div>
             @endif
         </div>
+        @elseif(!empty($bpdOverview))
+        <div class="bg-white dark:bg-gray-800 rounded-xl p-5 border border-gray-200/80 dark:border-gray-700/80 shadow-soft">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ __('Ringkasan Operasional BPD (HRD)') }}</h2>
+                @can('view-bpd-report')
+                    <x-ui.button href="{{ route('reports.bpd.index') }}" variant="secondary" size="xs" icon="arrow-right">
+                        {{ __('Detail BPD') }}
+                    </x-ui.button>
+                @endcan
+            </div>
+
+            <div class="grid grid-cols-2 gap-4">
+                <div class="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/40">
+                    <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('Total Top-Up BPD') }}</p>
+                    <p class="mt-1 text-lg font-bold text-gray-900 dark:text-white">{{ smartMoney($bpdOverview['total_topup']) }}</p>
+                </div>
+                <div class="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/40">
+                    <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('Realisasi Pengeluaran') }}</p>
+                    <p class="mt-1 text-lg font-bold text-primary-700 dark:text-primary-400">{{ smartMoney($bpdOverview['total_expense']) }}</p>
+                </div>
+                <div class="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/40">
+                    <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('Sisa Saldo BPD') }}</p>
+                    <p class="mt-1 text-lg font-bold {{ $bpdOverview['closing_balance'] < 0 ? 'text-red-600' : 'text-gray-900 dark:text-white' }}">{{ smartMoney($bpdOverview['closing_balance']) }}</p>
+                </div>
+                <div class="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/40">
+                    <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('Tertaut Budget Finance') }}</p>
+                    <p class="mt-1 text-lg font-bold text-green-600 dark:text-green-400">{{ smartMoney($bpdOverview['synced_topups_total']) }}</p>
+                </div>
+            </div>
+        </div>
+        @endif
     </div>
 
     {{-- SECTION 4: Monthly Spending Table --}}

@@ -7,7 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
+/**
+ * @property-read \App\Models\Document|null $document
+ * @property-read \App\Models\User|null $employee
+ */
 class EmployeeLoan extends Model
 {
     use HasFactory, SoftDeletes;
@@ -149,24 +155,33 @@ class EmployeeLoan extends Model
      */
     public function disburse(int $disbursedBy, ?string $proofPath = null, ?string $notes = null): void
     {
-        $this->status = 'disbursed';
-        $this->disbursement_date = now()->toDateString();
-        $this->disbursed_by = $disbursedBy;
+        DB::transaction(function () use ($disbursedBy, $proofPath, $notes) {
+            $wasPending = $this->status === 'pending_disbursement';
 
-        if ($proofPath) {
-            $this->disbursement_proof = $proofPath;
-        }
+            $this->status = 'disbursed';
+            $this->disbursement_date = now()->toDateString();
+            $this->disbursed_by = $disbursedBy;
 
-        if ($notes) {
-            $this->notes = $notes;
-        }
+            if ($proofPath) {
+                $this->disbursement_proof = $proofPath;
+            }
 
-        $this->save();
+            if ($notes) {
+                $this->notes = $notes;
+            }
 
-        // Synchronize document status
-        if ($this->document) {
-            $this->document->update(['status' => 'disbursed']);
-        }
+            $this->save();
+
+            // Synchronize document status
+            if ($this->document) {
+                $this->document->update(['status' => 'disbursed']);
+            }
+
+            // Move loan fund tracking from reserved to used when configured
+            if ($wasPending && Schema::hasTable('loan_fund_settings') && ($fundSetting = LoanFundSetting::current())) {
+                $fundSetting->useFund((float) $this->loan_amount);
+            }
+        });
     }
 
     /**
@@ -174,42 +189,49 @@ class EmployeeLoan extends Model
      */
     public function recordRepayment(float $amount, int $recordedBy, array $data = []): LoanRepayment
     {
-        $installmentNumber = $this->repayments()->count() + 1;
+        return DB::transaction(function () use ($amount, $recordedBy, $data) {
+            $installmentNumber = $this->repayments()->count() + 1;
 
-        $repayment = $this->repayments()->create([
-            'installment_number' => $installmentNumber,
-            'amount' => $amount,
-            'payment_date' => $data['payment_date'] ?? now()->toDateString(),
-            'payment_method' => $data['payment_method'] ?? null,
-            'proof_file' => $data['proof_file'] ?? null,
-            'notes' => $data['notes'] ?? null,
-            'recorded_by' => $recordedBy,
-        ]);
+            $repayment = $this->repayments()->create([
+                'installment_number' => $installmentNumber,
+                'amount' => $amount,
+                'payment_date' => $data['payment_date'] ?? now()->toDateString(),
+                'payment_method' => $data['payment_method'] ?? null,
+                'proof_file' => $data['proof_file'] ?? null,
+                'notes' => $data['notes'] ?? null,
+                'recorded_by' => $recordedBy,
+            ]);
 
-        // Recalculate totals from DB for accuracy
-        // This prevents floating point drift and state mismatch
-        $totalPaid = $this->repayments()->sum('amount');
+            // Recalculate totals from DB for accuracy
+            // This prevents floating point drift and state mismatch
+            $totalPaid = $this->repayments()->sum('amount');
 
-        $this->total_paid = $totalPaid;
-        $this->outstanding_amount = max(0, $this->loan_amount - $totalPaid);
+            $this->total_paid = $totalPaid;
+            $this->outstanding_amount = max(0, $this->loan_amount - $totalPaid);
 
-        // Update status logic
-        if ($this->outstanding_amount <= 0) {
-            $this->status = 'paid_off';
-        } else {
-            // If debt remains, status is ALWAYS repaying (unless cancelled/etc, but here we are paying)
-            $this->status = 'repaying';
-        }
+            // Update status logic
+            if ($this->outstanding_amount <= 0) {
+                $this->status = 'paid_off';
+            } else {
+                // If debt remains, status is ALWAYS repaying (unless cancelled/etc, but here we are paying)
+                $this->status = 'repaying';
+            }
 
-        $this->save();
+            $this->save();
 
-        // Synchronize document status
-        if ($this->document) {
-            $targetDocStatus = $this->isPaidOff() ? 'paid' : 'repaying';
-            $this->document->update(['status' => $targetDocStatus]);
-        }
+            // Synchronize document status
+            if ($this->document) {
+                $targetDocStatus = $this->isPaidOff() ? 'paid' : 'repaying';
+                $this->document->update(['status' => $targetDocStatus]);
+            }
 
-        return $repayment;
+            // Return principal installment to loan fund setting when configured
+            if (Schema::hasTable('loan_fund_settings') && ($fundSetting = LoanFundSetting::current())) {
+                $fundSetting->returnFund($amount);
+            }
+
+            return $repayment;
+        });
     }
 
     /**

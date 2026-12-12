@@ -4,6 +4,11 @@
     @php
         $canManageBpd = auth()->user()->can('manage-bpd-report');
         $canExportBpd = auth()->user()->can('export-bpd-report');
+        $pendingDocsList = $pendingBpdDocuments ?? collect();
+        $budgetsList = $availableBudgets ?? collect();
+        $pendingDocPayloads = $pendingDocsList->mapWithKeys(fn ($row) => [
+            (string) $row['document']->id => $row['payload'],
+        ]);
         $period = $monthly['period'];
         $isClosed = $period && $period->is_closed;
         $summary = $monthly['summary'];
@@ -84,12 +89,14 @@
         showTopupModal: false,
         showExpenseModal: false,
         showImportModal: false,
+        showDocBridgeModal: false,
         editingTopupId: null,
         topupTargetYear: {{ $year }},
         topupTargetMonth: {{ $month }},
         topupDate: '{{ $defaultFormDate }}',
         topupDescription: '{{ __('Anggaran Masuk') }}',
         topupNotes: '',
+        topupBudgetId: '',
         removeTopupAttachment: false,
         hasTopupAttachment: false,
         editingExpenseId: null,
@@ -104,6 +111,68 @@
         expenseProject: '',
         removeExpenseReceipt: false,
         hasExpenseReceipt: false,
+        docBridgeMap: {{ Js::from($pendingDocPayloads) }},
+        docBridge: {
+            document_id: null,
+            document_number: '',
+            title: '',
+            approved_budget: 0,
+            year: {{ $year }},
+            month: {{ $month }},
+            items: []
+        },
+        init() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const recordDoc = urlParams.get('record_doc');
+            if (recordDoc && this.docBridgeMap && this.docBridgeMap[recordDoc]) {
+                this.openDocumentBridge(this.docBridgeMap[recordDoc]);
+            }
+        },
+        openDocumentBridge(payload) {
+            if (!payload) return;
+            const clonedItems = (payload.items || []).map(row => ({
+                include: true,
+                expense_date: row.expense_date || '{{ $defaultFormDate }}',
+                category: row.category || '{{ $categories[0] }}',
+                title: row.title || '',
+                description: row.description || '',
+                unit_cost: Math.round(Number(row.unit_cost || 0)),
+                quantity: Number(row.quantity || 1),
+                person_name: row.person_name || '',
+                project_name: row.project_name || ''
+            }));
+            this.docBridge = {
+                document_id: payload.document_id,
+                document_number: payload.document_number,
+                title: payload.title,
+                approved_budget: Number(payload.approved_budget || 0),
+                year: {{ $year }},
+                month: {{ $month }},
+                items: clonedItems
+            };
+            this.showDocBridgeModal = true;
+        },
+        addDocBridgeItem() {
+            this.docBridge.items.push({
+                include: true,
+                expense_date: '{{ $defaultFormDate }}',
+                category: '{{ $categories[0] }}',
+                title: '',
+                description: this.docBridge.document_number || '',
+                unit_cost: 0,
+                quantity: 1,
+                person_name: '',
+                project_name: ''
+            });
+        },
+        docBridgeSelectedTotal() {
+            return (this.docBridge.items || []).reduce((sum, r) => {
+                if (!r.include) return sum;
+                const cost = Number(String(r.unit_cost || 0).replace(/[^\d]/g, '')) || 0;
+                const qty = Math.max(1, Number(r.quantity || 1));
+                return sum + (cost * qty);
+            }, 0);
+        },
         setCurrencyInput(refEl, numericVal) {
             if (!refEl) return;
             const raw = numericVal ? String(Math.round(Number(numericVal))) : '';
@@ -124,6 +193,7 @@
             this.topupDate = '{{ $defaultFormDate }}';
             this.topupDescription = '{{ __('Anggaran Masuk') }}';
             this.topupNotes = '';
+            this.topupBudgetId = '';
             this.removeTopupAttachment = false;
             this.hasTopupAttachment = false;
             this.showTopupModal = true;
@@ -136,6 +206,7 @@
             this.topupDate = item.topup_date;
             this.topupDescription = item.description;
             this.topupNotes = item.notes || '';
+            this.topupBudgetId = item.budget_id ? String(item.budget_id) : '';
             this.removeTopupAttachment = false;
             this.hasTopupAttachment = !!item.has_attachment;
             this.showTopupModal = true;
@@ -276,6 +347,53 @@
 
         @if($mode === 'monthly')
             {{-- ===================== MODE BULANAN ===================== --}}
+            @if($canManageBpd && $pendingDocsList->isNotEmpty())
+                <x-ui.card :padding="false" class="border-l-4 border-l-primary-600">
+                    <div class="flex flex-col gap-2 border-b border-gray-200 bg-primary-50/40 px-5 py-3.5 dark:border-gray-700 dark:bg-primary-900/10 sm:flex-row sm:items-center sm:justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <x-icon name="document-check" class="h-5 w-5 text-primary-700 dark:text-primary-400" />
+                            <div>
+                                <h2 class="text-sm font-semibold text-gray-900 dark:text-white">
+                                    {{ __('Pengajuan BPD Siap Dicatat') }} ({{ $pendingDocsList->count() }})
+                                </h2>
+                                <p class="text-xs text-gray-500 dark:text-gray-400">
+                                    {{ __('Dokumen pengajuan dinas bertaut BPD yang telah disetujui dan siap masuk ke buku kas.') }}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="divide-y divide-gray-200 dark:divide-gray-700">
+                        @foreach($pendingDocsList as $pendingRow)
+                            @php
+                                $pDoc = $pendingRow['document'];
+                                $pPayload = $pendingRow['payload'];
+                            @endphp
+                            <div class="flex flex-col gap-3 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+                                <div class="min-w-0">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <a href="{{ route('documents.show', $pDoc) }}" class="text-xs font-bold text-primary-700 hover:underline dark:text-primary-400">
+                                            {{ $pDoc->document_number }}
+                                        </a>
+                                        <span class="text-sm font-semibold text-gray-900 dark:text-white">{{ $pDoc->title }}</span>
+                                    </div>
+                                    <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                                        {{ $pDoc->user?->name ?? '-' }} ({{ $pDoc->department ?? '-' }}) •
+                                        {{ __('Nominal Disetujui:') }} <strong class="text-gray-800 dark:text-gray-200">{{ $fmtRp($pPayload['approved_budget']) }}</strong> •
+                                        {{ count($pPayload['items']) }} {{ __('baris rincian') }}
+                                    </p>
+                                </div>
+                                <div class="shrink-0">
+                                    <x-ui.button type="button" size="sm" icon="arrow-down-tray"
+                                        @click="openDocumentBridge(docBridgeMap['{{ $pDoc->id }}'])">
+                                        {{ __('Catat ke BPD') }}
+                                    </x-ui.button>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </x-ui.card>
+            @endif
+
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
                 <x-ui.card class="p-5">
                     <p class="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ __('Anggaran Masuk') }}</p>
@@ -358,7 +476,14 @@
                                 @foreach($monthly['topups'] as $topup)
                                     <tr>
                                         <td class="whitespace-nowrap px-5 py-3 text-gray-700 dark:text-gray-300">{{ $topup->topup_date?->format('d/m/Y') }}</td>
-                                        <td class="px-5 py-3 font-medium text-gray-900 dark:text-white">{{ $topup->description }}</td>
+                                        <td class="px-5 py-3 font-medium text-gray-900 dark:text-white">
+                                            <div>{{ $topup->description }}</div>
+                                            @if(!empty($topup->budget_id) && $topup->relationLoaded('budget') && $topup->budget)
+                                                <span class="mt-0.5 inline-flex items-center rounded-md border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-[10px] font-semibold text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+                                                    {{ __('Budget:') }} {{ $topup->budget->code }}
+                                                </span>
+                                            @endif
+                                        </td>
                                         <td class="whitespace-nowrap px-5 py-3 text-right font-semibold text-gray-900 dark:text-white">{{ $fmtRp($topup->amount) }}</td>
                                         <td class="px-5 py-3 text-xs text-gray-500 dark:text-gray-400">{{ $topup->notes ?: '-' }}</td>
                                         <td class="whitespace-nowrap px-5 py-3">
@@ -382,6 +507,7 @@
                                                             'amount' => (float) $topup->amount,
                                                             'description' => $topup->description,
                                                             'notes' => $topup->notes,
+                                                            'budget_id' => $topup->budget_id ?? null,
                                                             'has_attachment' => (bool) $topup->attachment_path,
                                                         ]) }})"
                                                         class="text-xs font-semibold text-primary-700 hover:text-primary-900 dark:text-primary-400">
@@ -455,7 +581,15 @@
                                         <td class="whitespace-nowrap px-4 py-3 text-xs text-gray-600 dark:text-gray-300">{{ $expense->expense_date?->format('d/m/Y') }}</td>
                                         <td class="px-4 py-3">
                                             <div class="font-medium text-gray-900 dark:text-white">{{ $expense->title }}</div>
-                                            <div class="text-[11px] text-gray-500 dark:text-gray-400">{{ __($expense->category) }}</div>
+                                            <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
+                                                <span>{{ __($expense->category) }}</span>
+                                                @if(!empty($expense->document_id) && $expense->relationLoaded('document') && $expense->document)
+                                                    <a href="{{ route('documents.show', $expense->document_id) }}"
+                                                        class="inline-flex items-center rounded border border-gray-200 bg-gray-50 px-1.5 py-0.2 text-[10px] font-semibold text-primary-700 hover:underline dark:border-gray-700 dark:bg-gray-800 dark:text-primary-400">
+                                                        {{ $expense->document->document_number }}
+                                                    </a>
+                                                @endif
+                                            </div>
                                         </td>
                                         <td class="px-4 py-3 text-gray-700 dark:text-gray-300">{{ $expense->description ?: '-' }}</td>
                                         <td class="whitespace-nowrap px-4 py-3 text-right text-gray-700 dark:text-gray-300">{{ number_format((float) $expense->unit_cost, 0, ',', '.') }}</td>
@@ -816,6 +950,22 @@
                                 class="block w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white">
                         </div>
 
+                        @if($budgetsList->isNotEmpty())
+                            <div>
+                                <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">{{ __('Sumber Budget Finance (Opsional)') }}</label>
+                                <select name="budget_id" x-model="topupBudgetId"
+                                    class="block w-full rounded-xl border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white">
+                                    <option value="">{{ __('Tanpa Tautan Budget (Stand-alone)') }}</option>
+                                    @foreach($budgetsList as $bItem)
+                                        <option value="{{ $bItem->id }}">
+                                            {{ $bItem->code }} — {{ $bItem->name }} ({{ $bItem->department }}, {{ $bItem->fiscal_year }})
+                                        </option>
+                                    @endforeach
+                                </select>
+                                <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">{{ __('Jika dipilih, nominal top-up otomatis dicatat sebagai realisasi pada Budget Finance terkait.') }}</p>
+                            </div>
+                        @endif
+
                         <div x-show="editingTopupId" class="grid grid-cols-2 gap-4 rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800/60">
                             <div>
                                 <label class="mb-1 block text-[11px] font-semibold text-gray-600 dark:text-gray-300">{{ __('Periode Bulan') }}</label>
@@ -993,6 +1143,117 @@
                         <div class="flex justify-end gap-2 pt-2">
                             <x-ui.button type="button" variant="secondary" @click="showImportModal = false">{{ __('Batal') }}</x-ui.button>
                             <x-ui.button type="submit">{{ __('Mulai Impor') }}</x-ui.button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            {{-- Modal 5: Catat Rincian Pengajuan BPD (Dokumen Terintegrasi) --}}
+            <div x-show="showDocBridgeModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/70 p-4" @click.self="showDocBridgeModal = false">
+                <div class="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-gray-200 bg-white p-6 shadow-lg dark:border-gray-700 dark:bg-gray-900" @click.stop>
+                    <div class="mb-4 flex items-center justify-between border-b border-gray-200 pb-3 dark:border-gray-700">
+                        <div>
+                            <h3 class="text-base font-bold text-gray-900 dark:text-white">
+                                {{ __('Catat Pengajuan ke Laporan BPD') }} — <span x-text="docBridge.document_number"></span>
+                            </h3>
+                            <p class="text-xs text-gray-500 dark:text-gray-400" x-text="docBridge.title"></p>
+                        </div>
+                        <button type="button" @click="showDocBridgeModal = false" class="text-gray-400 hover:text-gray-600"><x-icon name="x-mark" class="h-5 w-5" /></button>
+                    </div>
+
+                    <form :action="'{{ url('/reports/bpd/from-document') }}/' + docBridge.document_id" method="POST" class="space-y-4">
+                        @csrf
+                        <div class="grid grid-cols-1 gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3.5 sm:grid-cols-3 dark:border-gray-700 dark:bg-gray-800/60">
+                            <div>
+                                <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">{{ __('Masuk Periode Bulan') }}</label>
+                                <select name="month" x-model="docBridge.month" class="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white">
+                                    @for($m = 1; $m <= 12; $m++)
+                                        <option value="{{ $m }}">{{ \App\Models\BpdPeriod::monthName($m) }}</option>
+                                    @endfor
+                                </select>
+                            </div>
+                            <div>
+                                <label class="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">{{ __('Tahun') }}</label>
+                                <select name="year" x-model="docBridge.year" class="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-white">
+                                    @foreach($availableYears as $yr)
+                                        <option value="{{ $yr }}">{{ $yr }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="flex flex-col justify-center">
+                                <span class="text-[11px] font-semibold uppercase tracking-wider text-gray-500">{{ __('Nominal Disetujui Dokumen') }}</span>
+                                <span class="text-sm font-bold text-primary-700 dark:text-primary-400"
+                                    x-text="'Rp ' + new Intl.NumberFormat('id-ID').format(docBridge.approved_budget || 0)"></span>
+                            </div>
+                        </div>
+
+                        <div class="space-y-3">
+                            <div class="flex items-center justify-between">
+                                <p class="text-xs font-semibold text-gray-700 dark:text-gray-300">{{ __('Rincian Item yang Akan Dicatat:') }}</p>
+                                <button type="button" @click="addDocBridgeItem()" class="text-xs font-semibold text-primary-700 hover:underline dark:text-primary-400">+ {{ __('Tambah Baris') }}</button>
+                            </div>
+
+                            <template x-for="(item, idx) in docBridge.items" :key="idx">
+                                <div class="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+                                    <div class="mb-2 flex items-center justify-between gap-2">
+                                        <label class="inline-flex items-center gap-2 text-xs font-semibold text-gray-800 dark:text-gray-200">
+                                            <input type="hidden" :name="`items[${idx}][include]`" value="0">
+                                            <input type="checkbox" :name="`items[${idx}][include]`" value="1" x-model="item.include" class="rounded border-gray-300 text-primary-600">
+                                            <span>{{ __('Catat Item') }} #<span x-text="idx + 1"></span></span>
+                                        </label>
+                                        <button type="button" x-show="docBridge.items.length > 1" @click="docBridge.items.splice(idx, 1)" class="text-xs text-danger-600 hover:underline">{{ __('Hapus') }}</button>
+                                    </div>
+                                    <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                                        <div>
+                                            <label class="mb-0.5 block text-[11px] text-gray-500">{{ __('Akomodasi / Judul') }}</label>
+                                            <input type="text" :name="`items[${idx}][title]`" x-model="item.title" required class="block w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs dark:border-gray-600 dark:bg-gray-800 dark:text-white">
+                                        </div>
+                                        <div>
+                                            <label class="mb-0.5 block text-[11px] text-gray-500">{{ __('Kategori') }}</label>
+                                            <select :name="`items[${idx}][category]`" x-model="item.category" class="block w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs dark:border-gray-600 dark:bg-gray-800 dark:text-white">
+                                                @foreach($allCategories as $catOpt)
+                                                    <option value="{{ $catOpt }}">{{ __($catOpt) }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="mb-0.5 block text-[11px] text-gray-500">{{ __('Tanggal') }}</label>
+                                            <input type="date" :name="`items[${idx}][expense_date]`" x-model="item.expense_date" required class="block w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs dark:border-gray-600 dark:bg-gray-800 dark:text-white">
+                                        </div>
+                                        <div>
+                                            <label class="mb-0.5 block text-[11px] text-gray-500">{{ __('Biaya Satuan (Rp)') }}</label>
+                                            <input type="text" :name="`items[${idx}][unit_cost]`" x-model="item.unit_cost" required class="block w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs dark:border-gray-600 dark:bg-gray-800 dark:text-white">
+                                        </div>
+                                        <div>
+                                            <label class="mb-0.5 block text-[11px] text-gray-500">{{ __('Jumlah (Jml)') }}</label>
+                                            <input type="number" min="1" :name="`items[${idx}][quantity]`" x-model="item.quantity" required class="block w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs dark:border-gray-600 dark:bg-gray-800 dark:text-white">
+                                        </div>
+                                        <div>
+                                            <label class="mb-0.5 block text-[11px] text-gray-500">{{ __('Deskripsi') }}</label>
+                                            <input type="text" :name="`items[${idx}][description]`" x-model="item.description" class="block w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs dark:border-gray-600 dark:bg-gray-800 dark:text-white">
+                                        </div>
+                                        <div>
+                                            <label class="mb-0.5 block text-[11px] text-gray-500">{{ __('Keterangan / Personil') }}</label>
+                                            <input type="text" :name="`items[${idx}][person_name]`" x-model="item.person_name" required class="block w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs dark:border-gray-600 dark:bg-gray-800 dark:text-white">
+                                        </div>
+                                        <div class="sm:col-span-2">
+                                            <label class="mb-0.5 block text-[11px] text-gray-500">{{ __('Ket Project') }}</label>
+                                            <input type="text" :name="`items[${idx}][project_name]`" x-model="item.project_name" required class="block w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs dark:border-gray-600 dark:bg-gray-800 dark:text-white">
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 pt-3 dark:border-gray-700">
+                            <p class="text-xs text-gray-600 dark:text-gray-300">
+                                {{ __('Total Tercatat:') }}
+                                <strong class="text-sm text-primary-700 dark:text-primary-400" x-text="'Rp ' + new Intl.NumberFormat('id-ID').format(docBridgeSelectedTotal())"></strong>
+                            </p>
+                            <div class="flex gap-2">
+                                <x-ui.button type="button" variant="secondary" @click="showDocBridgeModal = false">{{ __('Batal') }}</x-ui.button>
+                                <x-ui.button type="submit">{{ __('Simpan ke Laporan BPD') }}</x-ui.button>
+                            </div>
                         </div>
                     </form>
                 </div>

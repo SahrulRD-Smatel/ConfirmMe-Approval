@@ -7,6 +7,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property-read \App\Models\Document|null $document
+ * @property-read \App\Models\PurchaseOrder|null $purchaseOrder
+ */
 class Invoice extends Model
 {
     use HasFactory, SoftDeletes;

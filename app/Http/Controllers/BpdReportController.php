@@ -6,10 +6,13 @@ use App\Models\AuditLog;
 use App\Models\BpdExpense;
 use App\Models\BpdPeriod;
 use App\Models\BpdTopup;
+use App\Models\Budget;
+use App\Models\Document;
 use App\Services\BpdReportService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Rap2hpoutre\FastExcel\FastExcel;
 use Rap2hpoutre\FastExcel\SheetCollection;
@@ -52,6 +55,23 @@ class BpdReportController extends Controller
 
         $categories = BpdExpense::CATEGORIES;
 
+        $canManageBpd = auth()->user()?->can('manage-bpd-report') ?? false;
+        $pendingBpdDocuments = $canManageBpd
+            ? $this->bpdService->getPendingBpdDocuments()->map(fn (Document $doc) => [
+                'document' => $doc,
+                'payload' => $this->bpdService->extractDocumentExpenseSuggestions($doc),
+            ])
+            : collect();
+
+        $availableBudgets = (
+            function_exists('feature_active')
+            && feature_active('module_finance')
+            && (auth()->user()?->can('manage-budget') ?? false)
+            && Schema::hasTable('budgets')
+        )
+            ? Budget::active()->orderByDesc('fiscal_year')->orderBy('department')->orderBy('code')->get()
+            : collect();
+
         return view('reports.bpd.index', compact(
             'mode',
             'year',
@@ -59,7 +79,9 @@ class BpdReportController extends Controller
             'monthly',
             'annual',
             'availableYears',
-            'categories'
+            'categories',
+            'pendingBpdDocuments',
+            'availableBudgets'
         ));
     }
 
@@ -169,8 +191,24 @@ class BpdReportController extends Controller
             'amount' => 'required|numeric|min:1',
             'description' => 'required|string|max:255',
             'notes' => 'nullable|string|max:1000',
+            'budget_id' => 'nullable|integer',
             'attachment' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
         ]);
+
+        $budgetId = null;
+        if (!empty($validated['budget_id'])) {
+            $canLinkBudget = function_exists('feature_active')
+                && feature_active('module_finance')
+                && (auth()->user()?->can('manage-budget') ?? false)
+                && Schema::hasTable('budgets')
+                && Schema::hasColumn('bpd_topups', 'budget_id');
+
+            if (!$canLinkBudget) {
+                abort(403, 'Hanya pengelola anggaran Finance dengan izin manage-budget yang dapat menautkan top-up BPD ke Budget.');
+            }
+
+            $budgetId = Budget::active()->findOrFail((int) $validated['budget_id'])->id;
+        }
 
         $year = (int) $validated['year'];
         $month = (int) $validated['month'];
@@ -196,17 +234,26 @@ class BpdReportController extends Controller
 
         $topup = null;
         try {
-            $topup = DB::transaction(function () use ($period, $validated, $storedPath, $originalName) {
-                $created = BpdTopup::create([
+            $topup = DB::transaction(function () use ($period, $validated, $storedPath, $originalName, $budgetId) {
+                $amount = round((float) $validated['amount'], 2);
+                $attrs = [
                     'bpd_period_id' => $period->id,
                     'topup_date' => $validated['topup_date'],
-                    'amount' => round((float) $validated['amount'], 2),
+                    'amount' => $amount,
                     'description' => trim($validated['description']),
                     'notes' => isset($validated['notes']) ? trim($validated['notes']) : null,
                     'attachment_path' => $storedPath,
                     'attachment_original_name' => $originalName,
                     'created_by' => auth()->id(),
-                ]);
+                ];
+
+                if (Schema::hasColumn('bpd_topups', 'budget_id')) {
+                    $syncedAmount = $budgetId ? $this->bpdService->syncTopupToBudget(null, 0.0, $budgetId, $amount) : 0.0;
+                    $attrs['budget_id'] = $budgetId;
+                    $attrs['synced_budget_amount'] = $syncedAmount;
+                }
+
+                $created = BpdTopup::create($attrs);
 
                 $this->bpdService->recalculateChain();
 
@@ -250,9 +297,28 @@ class BpdReportController extends Controller
             'amount' => 'required|numeric|min:1',
             'description' => 'required|string|max:255',
             'notes' => 'nullable|string|max:1000',
+            'budget_id' => 'nullable|integer',
             'attachment' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
             'remove_attachment' => 'nullable|boolean',
         ]);
+
+        $hasBudgetCols = Schema::hasColumn('bpd_topups', 'budget_id') && Schema::hasTable('budgets');
+        $oldBudgetId = $hasBudgetCols ? ($topup->budget_id ? (int) $topup->budget_id : null) : null;
+        $oldSyncedAmount = $hasBudgetCols ? (float) ($topup->synced_budget_amount ?? 0) : 0.0;
+        $newBudgetId = $oldBudgetId;
+
+        if ($hasBudgetCols && $request->has('budget_id')) {
+            $requestedBudgetId = !empty($validated['budget_id']) ? (int) $validated['budget_id'] : null;
+            if ($requestedBudgetId !== $oldBudgetId) {
+                $canManageBudget = function_exists('feature_active')
+                    && feature_active('module_finance')
+                    && (auth()->user()?->can('manage-budget') ?? false);
+                if (!$canManageBudget) {
+                    abort(403, 'Hanya pengelola anggaran Finance dengan izin manage-budget yang dapat mengubah tautan Budget Finance.');
+                }
+                $newBudgetId = $requestedBudgetId ? Budget::active()->findOrFail($requestedBudgetId)->id : null;
+            }
+        }
 
         $targetYear = (int) ($validated['target_year'] ?? $period->year);
         $targetMonth = (int) ($validated['target_month'] ?? $period->month);
@@ -296,16 +362,25 @@ class BpdReportController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($topup, $targetPeriod, $validated, $newPath, $newOriginalName) {
-                $topup->update([
+            DB::transaction(function () use ($topup, $targetPeriod, $validated, $newPath, $newOriginalName, $hasBudgetCols, $oldBudgetId, $oldSyncedAmount, $newBudgetId) {
+                $newAmount = round((float) $validated['amount'], 2);
+                $updates = [
                     'bpd_period_id' => $targetPeriod->id,
                     'topup_date' => $validated['topup_date'],
-                    'amount' => round((float) $validated['amount'], 2),
+                    'amount' => $newAmount,
                     'description' => trim($validated['description']),
                     'notes' => isset($validated['notes']) ? trim($validated['notes']) : null,
                     'attachment_path' => $newPath,
                     'attachment_original_name' => $newOriginalName,
-                ]);
+                ];
+
+                if ($hasBudgetCols) {
+                    $synced = $this->bpdService->syncTopupToBudget($oldBudgetId, $oldSyncedAmount, $newBudgetId, $newAmount);
+                    $updates['budget_id'] = $newBudgetId;
+                    $updates['synced_budget_amount'] = $synced;
+                }
+
+                $topup->update($updates);
 
                 $this->bpdService->recalculateChain();
             });
@@ -358,6 +433,14 @@ class BpdReportController extends Controller
         ];
 
         DB::transaction(function () use ($topup) {
+            if (Schema::hasColumn('bpd_topups', 'budget_id') && $topup->budget_id && (float) ($topup->synced_budget_amount ?? 0) > 0) {
+                $this->bpdService->syncTopupToBudget(
+                    (int) $topup->budget_id,
+                    (float) $topup->synced_budget_amount,
+                    null,
+                    0.0
+                );
+            }
             $topup->delete();
             $this->bpdService->recalculateChain();
         });
@@ -371,6 +454,71 @@ class BpdReportController extends Controller
         return redirect()
             ->route('reports.bpd.index', ['mode' => 'monthly', 'year' => $period->year, 'month' => $period->month])
             ->with('success', __('Data penambahan anggaran berhasil dihapus.'));
+    }
+
+    /**
+     * Record itemized BPD expenses directly from an approved BPD-ledger document (e.g. HR_UMBPD).
+     */
+    public function recordFromDocument(Request $request, Document $document)
+    {
+        $this->authorizeAction('manage-bpd-report');
+
+        if (!$document->isBpdLedgerType() || !in_array($document->status, ['approved', 'completed', 'paid'], true)) {
+            return back()->with('error', __('Dokumen ini belum berstatus disetujui final atau templatenya tidak bertaut ke Laporan BPD.'));
+        }
+
+        $rawItems = $request->input('items', []);
+        if (is_array($rawItems)) {
+            foreach ($rawItems as $idx => $item) {
+                if (is_array($item) && isset($item['unit_cost'])) {
+                    $rawItems[$idx]['unit_cost'] = $this->bpdService->parseMoneyValue($item['unit_cost'], false);
+                }
+            }
+            $request->merge(['items' => $rawItems]);
+        }
+
+        $validated = $request->validate([
+            'year' => 'required|integer|min:2020|max:2100',
+            'month' => 'required|integer|min:1|max:12',
+            'items' => 'required|array|min:1',
+            'items.*.include' => 'nullable|boolean',
+            'items.*.expense_date' => 'required|date',
+            'items.*.category' => 'required|string|max:100',
+            'items.*.title' => 'required|string|max:255',
+            'items.*.description' => 'nullable|string|max:255',
+            'items.*.unit_cost' => 'required|numeric|min:0',
+            'items.*.quantity' => 'required|integer|min:1|max:9999',
+            'items.*.person_name' => 'required|string|max:255',
+            'items.*.project_name' => 'required|string|max:255',
+        ]);
+
+        $year = (int) $validated['year'];
+        $month = (int) $validated['month'];
+        $selectedItems = array_values(array_filter($validated['items'], function (array $item) {
+            $included = !array_key_exists('include', $item) || filter_var($item['include'], FILTER_VALIDATE_BOOLEAN);
+            return $included && ((float) ($item['unit_cost'] ?? 0) > 0);
+        }));
+
+        if (empty($selectedItems)) {
+            return back()->with('error', __('Pilih minimal satu item rincian bernominal lebih dari 0 untuk dicatat ke BPD.'));
+        }
+
+        $result = $this->bpdService->recordDocumentExpenses(
+            $document,
+            $year,
+            $month,
+            $selectedItems,
+            (int) auth()->id()
+        );
+
+        return redirect()
+            ->route('reports.bpd.index', ['mode' => 'monthly', 'year' => $year, 'month' => $month])
+            ->with('success', __(':count rincian BPD dari :doc (Rp :total) berhasil dicatat ke :period.', [
+                'count' => $result['recorded'],
+                'doc' => $document->document_number,
+                'total' => number_format($result['total_amount'], 0, ',', '.'),
+                'period' => $result['period_label'],
+            ]));
     }
 
     /**

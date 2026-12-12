@@ -63,6 +63,17 @@ class DocumentTemplate extends Model
     }
 
     /**
+     * Get dynamic integration mode with Finance Budget / BPD Ledger ('none', 'budget_commit', 'bpd_ledger').
+     */
+    public function getFinanceSyncMode(): string
+    {
+        $fields = is_array($this->fields) ? $this->fields : [];
+        $mode = (string) ($fields['finance_sync_mode'] ?? 'none');
+
+        return in_array($mode, ['budget_commit', 'bpd_ledger'], true) ? $mode : 'none';
+    }
+
+    /**
      * Get approval type label
      */
     public function getApprovalTypeLabelAttribute(): string

@@ -36,7 +36,7 @@
                 }
                 echo Js::from($combinedWorkflows);
             @endphp,
-            showAdvancedDefaults: {{ (isset($template) && (!empty($fields['title']) || !empty($fields['description']) || !empty($fields['document_category']) || !empty($fields['terms_and_conditions']) || !empty($fields['priority']) || !empty($fields['related_department']) || !empty($fields['vendor_name']) || !empty($fields['budget_code']) || !empty($fields['loan_type']))) ? 'true' : 'false' }},
+            showAdvancedDefaults: {{ (isset($template) && (!empty($fields['title']) || !empty($fields['description']) || !empty($fields['document_category']) || !empty($fields['terms_and_conditions']) || !empty($fields['priority']) || !empty($fields['related_department']) || !empty($fields['vendor_name']) || !empty($fields['budget_code']) || !empty($fields['loan_type']) || (!empty($fields['finance_sync_mode']) && $fields['finance_sync_mode'] !== 'none'))) ? 'true' : 'false' }},
             init() {
                 if (!Array.isArray(this.workflows)) {
                     this.workflows = Object.values(this.workflows || {});
@@ -675,6 +675,16 @@
                                             <option value="{{ $dept->name }}" {{ ($fields['related_department'] ?? '') === $dept->name ? 'selected' : '' }}>{{ $dept->name }}</option>
                                         @endforeach
                                     </select>
+                                </div>
+                                <div class="md:col-span-2">
+                                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{{ __('Integrasi Keuangan & BPD (Opsional)') }}</label>
+                                    <select name="fields[finance_sync_mode]"
+                                        class="block w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-4 focus:ring-primary-500/20 text-sm">
+                                        <option value="none" {{ ($fields['finance_sync_mode'] ?? 'none') === 'none' ? 'selected' : '' }}>{{ __('Tidak Terhubung (Dokumen Administratif Biasa)') }}</option>
+                                        <option value="budget_commit" {{ ($fields['finance_sync_mode'] ?? '') === 'budget_commit' ? 'selected' : '' }}>{{ __('Terkoneksi ke Anggaran Finance (Komitmen & Realisasi Budget Non-PO)') }}</option>
+                                        <option value="bpd_ledger" {{ ($fields['finance_sync_mode'] ?? '') === 'bpd_ledger' ? 'selected' : '' }}>{{ __('Terkoneksi ke Laporan BPD (Siap Dicatat ke Buku Kas Perjalanan Dinas HRD)') }}</option>
+                                    </select>
+                                    <p class="mt-1 text-xs text-gray-400">{{ __('Menentukan apakah dokumen yang telah disetujui otomatis mengunci saldo Budget departemen di Finance atau muncul di antrean pencatatan Laporan BPD.') }}</p>
                                 </div>
                             </div>
                         </div>

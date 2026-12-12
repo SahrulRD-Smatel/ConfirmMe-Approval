@@ -86,6 +86,10 @@ class TemplateController extends Controller
             ];
         }
         $fields['workflow_signers'] = $cleanSigners;
+        $syncMode = (string) ($fields['finance_sync_mode'] ?? 'none');
+        $fields['finance_sync_mode'] = ($validated['approval_type'] === 'only' && in_array($syncMode, ['budget_commit', 'bpd_ledger'], true))
+            ? $syncMode
+            : 'none';
 
         $template = DocumentTemplate::create([
             'name' => $validated['name'],
@@ -138,6 +142,7 @@ class TemplateController extends Controller
             'workflow_signers_summary' => $workflowSigners,
             'pdf_layout' => $fields['pdf_layout'] ?? 'auto',
             'document_category' => $fields['document_category'] ?? null,
+            'finance_sync_mode' => $template->getFinanceSyncMode(),
         ];
     }
 
@@ -206,6 +211,10 @@ class TemplateController extends Controller
             ];
         }
         $fields['workflow_signers'] = $cleanSigners;
+        $syncMode = (string) ($fields['finance_sync_mode'] ?? 'none');
+        $fields['finance_sync_mode'] = ($validated['approval_type'] === 'only' && in_array($syncMode, ['budget_commit', 'bpd_ledger'], true))
+            ? $syncMode
+            : 'none';
 
         // Check if workflow changed or became inactive
         $before = $this->snapshot($template);

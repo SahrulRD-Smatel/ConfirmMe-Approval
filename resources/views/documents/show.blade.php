@@ -93,6 +93,36 @@
                         {{ __('Lihat Invoice') }}
                     </x-ui.button>
                 @endif
+
+                {{-- Realize Budget Button for budget_commit non-PO documents --}}
+                @if(function_exists('feature_active') && feature_active('module_finance') && auth()->user()->canAny(['manage-budget', 'create-invoice']) && $document->approval_type === 'only' && $document->isBudgetCommittedType() && $document->status === 'approved')
+                    <form action="{{ route('finance.documents.disburse', $document) }}" method="POST" class="inline"
+                        data-confirm-message="{{ __('Catat pencairan & realisasi anggaran dokumen :doc ke Budget Finance? Status dokumen akan ditandai Dibayar.', ['doc' => $document->document_number]) }}"
+                        onsubmit="confirmAction(event, this.dataset.confirmMessage, { confirmText: '{{ __('Ya, Catat Realisasi') }}', plainText: true })">
+                        @csrf
+                        <x-ui.button type="submit" variant="primary" icon="banknotes" size="sm">
+                            {{ __('Realisasi Budget') }}
+                        </x-ui.button>
+                    </form>
+                @endif
+
+                {{-- BPD Bridge Action / Status for bpd_ledger documents --}}
+                @if(function_exists('feature_active') && feature_active('module_bpd') && $document->isBpdLedgerType() && in_array($document->status, ['approved', 'completed', 'paid'], true) && \Illuminate\Support\Facades\Schema::hasColumn('bpd_expenses', 'document_id'))
+                    @php
+                        $bpdRecordedCount = $document->bpdExpenses()->count() + $document->bpdTopups()->count();
+                    @endphp
+                    @if(auth()->user()->can('manage-bpd-report') && $bpdRecordedCount === 0)
+                        <x-ui.button href="{{ route('reports.bpd.index', ['mode' => 'monthly', 'record_doc' => $document->id]) }}"
+                            variant="primary" icon="presentation-chart-bar" size="sm">
+                            {{ __('Catat ke Laporan BPD') }}
+                        </x-ui.button>
+                    @elseif(auth()->user()->can('view-bpd-report') && $bpdRecordedCount > 0)
+                        <x-ui.button href="{{ route('reports.bpd.index', ['mode' => 'monthly']) }}"
+                            variant="secondary" icon="check-circle" size="sm">
+                            {{ __('Tercatat di BPD') }} ({{ $bpdRecordedCount }})
+                        </x-ui.button>
+                    @endif
+                @endif
             </div>
         </div>
     </x-slot>

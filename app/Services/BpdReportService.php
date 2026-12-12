@@ -6,10 +6,14 @@ use App\Models\AuditLog;
 use App\Models\BpdExpense;
 use App\Models\BpdPeriod;
 use App\Models\BpdTopup;
+use App\Models\Budget;
+use App\Models\Document;
+use App\Models\DocumentTemplate;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Rap2hpoutre\FastExcel\FastExcel;
 
@@ -126,7 +130,18 @@ class BpdReportService
         ?string $categoryFilter = null,
         ?string $search = null
     ): array {
-        $period = BpdPeriod::with(['topups', 'expenses', 'closedByUser'])
+        $with = ['topups', 'expenses', 'closedByUser'];
+        if (Schema::hasColumn('bpd_expenses', 'document_id')) {
+            $with[] = 'expenses.document';
+        }
+        if (Schema::hasColumn('bpd_topups', 'document_id')) {
+            $with[] = 'topups.document';
+        }
+        if (Schema::hasTable('budgets') && Schema::hasColumn('bpd_topups', 'budget_id')) {
+            $with[] = 'topups.budget';
+        }
+
+        $period = BpdPeriod::with($with)
             ->where('year', $year)
             ->where('month', $month)
             ->first();
@@ -745,5 +760,393 @@ class BpdReportService
         }
 
         return 'Lainnya';
+    }
+
+    /**
+     * Fetch approved BPD-linked documents (dynamic template mode finance_sync_mode = bpd_ledger)
+     * that have not yet been recorded into the BPD ledger.
+     *
+     * @return Collection<int, Document>
+     */
+    public function getPendingBpdDocuments(): Collection
+    {
+        if (
+            !Schema::hasTable('document_templates')
+            || !Schema::hasTable('documents')
+            || !Schema::hasColumn('documents', 'template')
+            || !Schema::hasColumn('bpd_expenses', 'document_id')
+            || !Schema::hasColumn('bpd_topups', 'document_id')
+        ) {
+            return collect();
+        }
+
+        $bpdTemplateCodes = DocumentTemplate::withTrashed()
+            ->get(['code', 'fields'])
+            ->filter(fn (DocumentTemplate $tpl) => $tpl->getFinanceSyncMode() === 'bpd_ledger')
+            ->pluck('code')
+            ->filter()
+            ->values()
+            ->all();
+
+        if (empty($bpdTemplateCodes)) {
+            return collect();
+        }
+
+        return Document::with(['user', 'documentTemplate'])
+            ->whereIn('template', $bpdTemplateCodes)
+            ->whereIn('status', ['approved', 'completed', 'paid'])
+            ->whereDoesntHave('bpdExpenses')
+            ->whereDoesntHave('bpdTopups')
+            ->orderByDesc('approved_at')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    /**
+     * Dynamically extract itemized BPD expense suggestions from any bpd_ledger document
+     * without hardcoding template codes or field names.
+     *
+     * @return array<string, mixed>
+     */
+    public function extractDocumentExpenseSuggestions(Document $document): array
+    {
+        $metadata = is_array($document->metadata) ? $document->metadata : [];
+        /** @var \App\Models\DocumentTemplate|null $template */
+        $template = $document->relationLoaded('documentTemplate')
+            ? $document->documentTemplate
+            : (Schema::hasTable('document_templates') && $document->template
+                ? DocumentTemplate::withTrashed()->where('code', $document->template)->first()
+                : null);
+
+        $dynamicFields = is_array($template?->fields['dynamic_fields'] ?? null)
+            ? $template->fields['dynamic_fields']
+            : [];
+
+        $defaultDate = null;
+        $defaultPerson = null;
+        $defaultProject = null;
+
+        foreach ($metadata as $k => $v) {
+            if (!is_scalar($v) || trim((string) $v) === '') {
+                continue;
+            }
+            $kLow = mb_strtolower((string) $k);
+            $valStr = trim((string) $v);
+
+            if ($defaultDate === null && preg_match('/tgl_berangkat|tanggal_berangkat|expense_date|effective_date|\btgl\b|tanggal/i', $kLow)) {
+                $parsed = $this->parseFlexibleDate($valStr);
+                if ($parsed) {
+                    $defaultDate = $parsed->toDateString();
+                }
+            }
+            if ($defaultPerson === null && preg_match('/nama_pemohon|nama_yang_ditugaskan|person_name|personil/i', $kLow)) {
+                $defaultPerson = $valStr;
+            }
+            if ($defaultProject === null && preg_match('/ket_project|project|proyek|kota_tujuan/i', $kLow)) {
+                $defaultProject = $valStr;
+            }
+        }
+
+        $defaultDate = $defaultDate
+            ?? ($document->approved_at?->toDateString() ?? $document->created_at?->toDateString() ?? now()->toDateString());
+        $defaultPerson = $defaultPerson ?? ($document->user?->name ?? '-');
+        $defaultProject = $defaultProject ?? ($document->department ?: $document->title);
+
+        $items = [];
+
+        foreach ($dynamicFields as $df) {
+            $type = $df['type'] ?? '';
+            $fName = (string) ($df['name'] ?? '');
+            $fLabel = trim((string) ($df['label'] ?? $fName));
+            if ($fName === '') {
+                continue;
+            }
+
+            if ($type === 'table') {
+                $rows = $metadata[$fName] ?? [];
+                if (!is_array($rows)) {
+                    continue;
+                }
+                foreach ($rows as $rowIdx => $row) {
+                    if (!is_array($row)) {
+                        continue;
+                    }
+                    $price = 0.0;
+                    $titleParts = [];
+                    $descParts = [];
+                    $rowDate = $defaultDate;
+
+                    foreach ($row as $colKey => $colVal) {
+                        $cleanVal = $this->stringifySpreadsheetValue($colVal);
+                        if ($cleanVal === '') {
+                            continue;
+                        }
+                        $colLow = mb_strtolower((string) $colKey);
+                        if (preg_match('/harga|biaya|estimasi|nominal|jumlah|total|tarif/i', $colLow)) {
+                            $candidate = $this->parseMoneyValue($colVal, false);
+                            if ($candidate > 0) {
+                                $price = $candidate;
+                            }
+                        } elseif (preg_match('/tgl|tanggal|date/i', $colLow)) {
+                            $d = $this->parseFlexibleDate($cleanVal);
+                            if ($d) {
+                                $rowDate = $d->toDateString();
+                            }
+                        } elseif (preg_match('/dari|tujuan|rute|lokasi|kota|jam/i', $colLow)) {
+                            $descParts[] = $cleanVal;
+                        } else {
+                            $titleParts[] = $cleanVal;
+                        }
+                    }
+
+                    if ($price > 0) {
+                        $rowTitle = !empty($titleParts)
+                            ? ($fLabel . ' — ' . implode(' ', $titleParts))
+                            : ($fLabel . ' #' . ($rowIdx + 1));
+
+                        $items[] = [
+                            'expense_date' => $rowDate,
+                            'category' => $this->inferCategory($fLabel . ' ' . $rowTitle),
+                            'title' => mb_substr($rowTitle, 0, 255),
+                            'description' => !empty($descParts) ? mb_substr(implode(' -> ', $descParts), 0, 255) : null,
+                            'unit_cost' => round($price, 2),
+                            'quantity' => 1,
+                            'person_name' => $defaultPerson,
+                            'project_name' => $defaultProject,
+                        ];
+                    }
+                }
+            } elseif ($type === 'number') {
+                $nLow = mb_strtolower($fName);
+                $lLow = mb_strtolower($fLabel);
+                $isTotal = !empty($df['auto_sum'])
+                    || !empty($df['is_total'])
+                    || preg_match('/^(?:total|grand_total|jumlah_total|total_biaya|total_estimasi|estimasi_total|total_keseluruhan)/i', $nLow)
+                    || preg_match('/^(?:\d+[\.\)]\s*)?(?:total\b|grand\s*total|jumlah\s*total|jumlah\s*keseluruhan)/i', $lLow);
+
+                if ($isTotal) {
+                    continue;
+                }
+
+                $amount = $this->parseMoneyValue($metadata[$fName] ?? 0, false);
+                if ($amount > 0) {
+                    $cleanTitle = trim((string) preg_replace('/^\d+[a-z]?[\.\)]\s*|\s*\(rp\)\s*$/iu', '', $fLabel));
+                    $items[] = [
+                        'expense_date' => $defaultDate,
+                        'category' => $this->inferCategory($cleanTitle),
+                        'title' => mb_substr($cleanTitle !== '' ? $cleanTitle : $fName, 0, 255),
+                        'description' => $document->document_number,
+                        'unit_cost' => round($amount, 2),
+                        'quantity' => 1,
+                        'person_name' => $defaultPerson,
+                        'project_name' => $defaultProject,
+                    ];
+                }
+            }
+        }
+
+        $budgetTotal = (float) ($document->approved_budget > 0 ? $document->approved_budget : ($document->estimated_budget ?? 0));
+        if (empty($items) && $budgetTotal > 0) {
+            $items[] = [
+                'expense_date' => $defaultDate,
+                'category' => 'BPD / Uang Harian',
+                'title' => mb_substr($document->title, 0, 255),
+                'description' => $document->document_number,
+                'unit_cost' => round($budgetTotal, 2),
+                'quantity' => 1,
+                'person_name' => $defaultPerson,
+                'project_name' => $defaultProject,
+            ];
+        }
+
+        return [
+            'document_id' => $document->id,
+            'document_number' => $document->document_number,
+            'title' => $document->title,
+            'approved_budget' => round($budgetTotal, 2),
+            'default_date' => $defaultDate,
+            'default_year' => (int) substr($defaultDate, 0, 4),
+            'default_month' => (int) substr($defaultDate, 5, 2),
+            'default_person' => $defaultPerson,
+            'default_project' => $defaultProject,
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * Persist one or more BPD expense rows linked to an approved document safely.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     * @return array{recorded: int, total_amount: float, period_label: string}
+     */
+    public function recordDocumentExpenses(Document $document, int $year, int $month, array $items, int $userId): array
+    {
+        if ($blocking = $this->findBlockingClosedSuccessor($year, $month)) {
+            throw ValidationException::withMessages([
+                'items' => __('Tidak dapat mencatat transaksi ke :period karena periode lanjutan (:locked) sudah berstatus Tutup Buku.', [
+                    'period' => BpdPeriod::monthName($month) . ' ' . $year,
+                    'locked' => $blocking->period_label,
+                ]),
+            ]);
+        }
+
+        $period = $this->getOrCreatePeriod($year, $month, $userId);
+        if ($period->is_closed) {
+            throw ValidationException::withMessages([
+                'items' => __('Periode :period berstatus Terkunci. Buka kunci terlebih dahulu sebelum mencatat transaksi.', ['period' => $period->period_label]),
+            ]);
+        }
+
+        $totalRecorded = 0.0;
+        $count = 0;
+
+        DB::transaction(function () use ($document, $period, $items, $userId, &$totalRecorded, &$count) {
+            foreach ($items as $idx => $item) {
+                $unitCost = round((float) ($item['unit_cost'] ?? 0), 2);
+                $quantity = max(1, (int) ($item['quantity'] ?? 1));
+                $lineTotal = round($unitCost * $quantity, 2);
+                if ($unitCost <= 0) {
+                    continue;
+                }
+
+                BpdExpense::create([
+                    'bpd_period_id' => $period->id,
+                    'document_id' => $document->id,
+                    'source_key' => $document->document_number . ':' . ($idx + 1),
+                    'category' => mb_substr(trim((string) ($item['category'] ?? 'BPD / Uang Harian')), 0, 100),
+                    'title' => mb_substr(trim((string) ($item['title'] ?? $document->title)), 0, 255),
+                    'description' => isset($item['description']) && trim((string) $item['description']) !== ''
+                        ? mb_substr(trim((string) $item['description']), 0, 255)
+                        : $document->document_number,
+                    'unit_cost' => $unitCost,
+                    'quantity' => $quantity,
+                    'total_amount' => $lineTotal,
+                    'person_name' => mb_substr(trim((string) ($item['person_name'] ?? $document->user?->name ?? '-')), 0, 255),
+                    'expense_date' => $item['expense_date'],
+                    'project_name' => mb_substr(trim((string) ($item['project_name'] ?? $document->department ?? 'Umum')), 0, 255),
+                    'created_by' => $userId,
+                ]);
+
+                $totalRecorded += $lineTotal;
+                $count++;
+            }
+
+            if ($count === 0) {
+                throw ValidationException::withMessages([
+                    'items' => __('Minimal satu baris pengeluaran bernominal > 0 wajib dipilih untuk dicatat.'),
+                ]);
+            }
+
+            $this->recalculateChain();
+        });
+
+        AuditLog::log('created', $period, [], [
+            '_target' => "Catat Dokumen {$document->document_number} ke BPD ({$period->period_label})",
+            'document_id' => $document->id,
+            'recorded_items' => $count,
+            'total_amount' => round($totalRecorded, 2),
+        ]);
+
+        return [
+            'recorded' => $count,
+            'total_amount' => round($totalRecorded, 2),
+            'period_label' => $period->period_label,
+        ];
+    }
+
+    /**
+     * Synchronize a BPD top-up with an optional Finance Budget idempotently on create, edit, or delete.
+     */
+    public function syncTopupToBudget(?int $oldBudgetId, float $oldSyncedAmount, ?int $newBudgetId, float $newAmount): float
+    {
+        if (!Schema::hasTable('budgets') || !Schema::hasColumn('bpd_topups', 'budget_id')) {
+            return 0.0;
+        }
+
+        return DB::transaction(function () use ($oldBudgetId, $oldSyncedAmount, $newBudgetId, $newAmount) {
+            $oldSynced = round(max(0.0, $oldSyncedAmount), 2);
+            $targetNew = round(max(0.0, $newAmount), 2);
+
+            if ($oldBudgetId && $oldBudgetId === $newBudgetId) {
+                $budget = Budget::whereKey($oldBudgetId)->lockForUpdate()->first();
+                if (!$budget) {
+                    return 0.0;
+                }
+
+                $delta = round($targetNew - $oldSynced, 2);
+                if ($delta > 0) {
+                    $budget->increment('used_amount', $delta);
+                } elseif ($delta < 0) {
+                    $release = min(abs($delta), max(0.0, (float) $budget->used_amount));
+                    if ($release > 0) {
+                        $budget->decrement('used_amount', $release);
+                    }
+                }
+
+                return $targetNew;
+            }
+
+            if ($oldBudgetId && $oldSynced > 0) {
+                $oldBudget = Budget::whereKey($oldBudgetId)->lockForUpdate()->first();
+                if ($oldBudget) {
+                    $release = min($oldSynced, max(0.0, (float) $oldBudget->used_amount));
+                    if ($release > 0) {
+                        $oldBudget->decrement('used_amount', $release);
+                    }
+                }
+            }
+
+            if ($newBudgetId && $targetNew > 0) {
+                $newBudget = Budget::whereKey($newBudgetId)->lockForUpdate()->first();
+                if ($newBudget) {
+                    $newBudget->increment('used_amount', $targetNew);
+                    return $targetNew;
+                }
+            }
+
+            return 0.0;
+        });
+    }
+
+    /**
+     * Build a read-only BPD cashflow overview for Finance Dashboard & Financial Reports.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function buildFinanceOverviewPayload(int $year): ?array
+    {
+        if (!Schema::hasTable('bpd_periods')) {
+            return null;
+        }
+
+        $annual = $this->buildAnnualPayload($year);
+        $latestPeriod = BpdPeriod::query()
+            ->where('year', $year)
+            ->orderByDesc('month')
+            ->first();
+
+        $pendingDocsCount = $this->getPendingBpdDocuments()->count();
+
+        $syncedTopupsTotal = 0.0;
+        if (Schema::hasTable('bpd_topups') && Schema::hasColumn('bpd_topups', 'synced_budget_amount')) {
+            $syncedTopupsTotal = (float) BpdTopup::query()
+                ->whereHas('period', fn ($q) => $q->where('year', $year))
+                ->whereNotNull('budget_id')
+                ->sum('synced_budget_amount');
+        }
+
+        return [
+            'year' => $year,
+            'opening_balance' => $annual['summary']['opening_balance'],
+            'total_topup' => $annual['summary']['total_topup'],
+            'total_expense' => $annual['summary']['total_expense'],
+            'closing_balance' => $annual['summary']['closing_balance'],
+            'active_months' => $annual['summary']['active_months'],
+            'total_transactions' => $annual['summary']['total_transactions'],
+            'latest_period_label' => $latestPeriod?->period_label,
+            'latest_period_status' => $latestPeriod?->status,
+            'pending_docs_count' => $pendingDocsCount,
+            'synced_topups_total' => round($syncedTopupsTotal, 2),
+        ];
     }
 }

@@ -156,9 +156,14 @@
                                                 <div class="text-xs text-gray-500">{{ $doc->title }}</div>
                                             </td>
                                             <td class="px-4 py-3">
+                                                @php
+                                                    $isPoInt = $doc->approval_type === 'po' && $doc->po_category === 'internal';
+                                                    $effType = $isPoInt ? 'po_internal' : $doc->approval_type;
+                                                    $typeNameMap = ['po' => 'PO', 'po_internal' => 'PO Internal', 'invoice' => 'Invoice', 'loan' => __('Pinjaman'), 'only' => __('Umum')];
+                                                @endphp
                                                 <span
-                                                    class="px-2 py-0.5 text-xs rounded-full {{ $doc->approval_type === 'po' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800' }}">
-                                                    {{ strtoupper($doc->approval_type) }}
+                                                    class="px-2 py-0.5 text-xs rounded-full {{ $doc->approval_type === 'po' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300' : 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200' }}">
+                                                    {{ $typeNameMap[$effType] ?? strtoupper($effType) }}
                                                 </span>
                                             </td>
                                             <td
@@ -274,6 +279,32 @@
             </x-ui.card>
             @endcan
 
+            {{-- Pending Non-PO Budget Commitments --}}
+            @if(isset($pendingBudgetDisbursements) && $pendingBudgetDisbursements->isNotEmpty())
+            <x-ui.card>
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="font-semibold text-gray-900 dark:text-white">{{ __('Realisasi Dana Non-PO') }}</h3>
+                    <span class="text-xs font-bold text-primary-700 bg-primary-50 dark:bg-primary-900/30 dark:text-primary-300 px-2 py-1 rounded">
+                        {{ $pendingBudgetDisbursements->count() }} {{ __('Dokumen') }}
+                    </span>
+                </div>
+                <div class="space-y-3">
+                    @foreach($pendingBudgetDisbursements as $bDoc)
+                        <div class="flex justify-between items-center text-sm p-2 hover:bg-primary-50/60 dark:hover:bg-gray-700/50 rounded-xl cursor-pointer"
+                            onclick="window.location='{{ route('documents.show', $bDoc) }}'">
+                            <div class="min-w-0 pr-2">
+                                <div class="font-medium text-gray-800 dark:text-gray-200 truncate">{{ $bDoc->document_number }}</div>
+                                <div class="text-xs text-gray-500 truncate">{{ $bDoc->title }}</div>
+                            </div>
+                            <div class="text-right shrink-0">
+                                <div class="font-medium text-gray-700 dark:text-gray-300">{{ format_compact_idr($bDoc->approved_budget) }}</div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </x-ui.card>
+            @endif
+
             {{-- Distribution Stats --}}
             <x-ui.card>
                 <h3 class="font-semibold text-gray-900 dark:text-white mb-2">{{ __('Distribusi per Divisi') }}</h3>
@@ -285,6 +316,7 @@
     </div>
 
     {{-- SECTION 3: Employee Loans --}}
+    @if(feature_active('module_loan'))
     <section class="mb-8">
         <div class="flex items-center justify-between mb-4">
             <h2 class="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{{ __('Pinjaman Karyawan') }}</h2>
@@ -316,6 +348,43 @@
             </div>
         </x-ui.card>
     </section>
+    @endif
+
+    {{-- SECTION 4: Ringkasan Kas BPD HRD (Read-Only Monitoring) --}}
+    @if(!empty($bpdOverview))
+    <section class="mb-8">
+        <div class="flex items-center justify-between mb-4">
+            <h2 class="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{{ __('Ringkasan Operasional BPD (HRD) —') }} {{ $bpdOverview['year'] }}</h2>
+            @can('view-bpd-report')
+                <x-ui.button href="{{ route('reports.bpd.index') }}" size="xs" variant="secondary">{{ __('Buka Laporan BPD') }}</x-ui.button>
+            @endcan
+        </div>
+        <x-ui.card>
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-4 divide-x divide-gray-100 dark:divide-gray-700">
+                <div class="px-4">
+                    <p class="text-xs text-gray-500">{{ __('Total Top-Up BPD') }}</p>
+                    <p class="text-xl font-semibold tracking-tight text-gray-900 dark:text-white" title="Rp {{ number_format($bpdOverview['total_topup'], 0, ',', '.') }}">{{ format_compact_idr($bpdOverview['total_topup']) }}</p>
+                </div>
+                <div class="px-4">
+                    <p class="text-xs text-gray-500">{{ __('Realisasi Keluar') }}</p>
+                    <p class="text-xl font-bold text-primary-600 dark:text-primary-400" title="Rp {{ number_format($bpdOverview['total_expense'], 0, ',', '.') }}">{{ format_compact_idr($bpdOverview['total_expense']) }}</p>
+                </div>
+                <div class="px-4">
+                    <p class="text-xs text-gray-500">{{ __('Sisa Saldo BPD') }}</p>
+                    <p class="text-xl font-bold {{ $bpdOverview['closing_balance'] < 0 ? 'text-red-600' : 'text-gray-900 dark:text-white' }}" title="Rp {{ number_format($bpdOverview['closing_balance'], 0, ',', '.') }}">{{ format_compact_idr($bpdOverview['closing_balance']) }}</p>
+                </div>
+                <div class="px-4">
+                    <p class="text-xs text-gray-500">{{ __('Top-Up Tertaut Budget') }}</p>
+                    <p class="text-xl font-bold text-green-600" title="Rp {{ number_format($bpdOverview['synced_topups_total'], 0, ',', '.') }}">{{ format_compact_idr($bpdOverview['synced_topups_total']) }}</p>
+                </div>
+                <div class="px-4">
+                    <p class="text-xs text-gray-500">{{ __('Pengajuan BPD Siap Catat') }}</p>
+                    <p class="text-xl font-bold text-gray-700 dark:text-gray-200">{{ $bpdOverview['pending_docs_count'] }} <span class="text-xs font-normal text-gray-400">{{ __('Dokumen') }}</span></p>
+                </div>
+            </div>
+        </x-ui.card>
+    </section>
+    @endif
 
     {{-- Scripts --}}
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous"></script>

@@ -5,12 +5,14 @@ namespace App\Services;
 use App\Models\Document;
 use App\Models\DocumentApproval;
 use App\Models\EmployeeLoan;
+use App\Models\LoanFundSetting;
 use App\Models\User;
 use App\Models\WorkflowChain;
 use App\Models\WorkflowSetting;
 use App\Notifications\DocumentNotification;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class ApprovalWorkflowService
@@ -481,9 +483,9 @@ class ApprovalWorkflowService
         // Generate approval hash for QR code
         $document->generateApprovalHash();
 
-        // Commit budget for PO type documents
-        if (in_array($document->approval_type, ['po', 'po_internal']) && $approvedBudget > 0) {
-            $this->commitBudget($document, $approvedBudget);
+        // Commit budget for PO and budget_commit templates
+        if ($document->isBudgetCommittedType() && (float) ($approvedBudget ?? 0) > 0) {
+            $this->commitBudget($document, (float) $approvedBudget);
         }
 
         // Create EmployeeLoan record for LOAN type documents
@@ -559,6 +561,10 @@ class ApprovalWorkflowService
             'bank_name' => $bankDetails['bank_name'],
             'created_by' => $document->user_id,
         ]);
+
+        if ($loanAmount > 0 && Schema::hasTable('loan_fund_settings') && ($fundSetting = LoanFundSetting::current())) {
+            $fundSetting->reserveFund((float) $loanAmount);
+        }
     }
 
     /**
@@ -668,14 +674,18 @@ class ApprovalWorkflowService
     }
 
     /**
-     * Commit budget when PO is approved
+     * Commit budget when budget-linked request is approved
      */
     protected function commitBudget(Document $document, float $amount): void
     {
+        if (!Schema::hasTable('budgets')) {
+            return;
+        }
+
         $budget = \App\Models\Budget::resolveForDocument($document);
 
         if ($budget) {
-            $budget->syncCommitmentForDocument($document, $amount, requireSufficientFunds: true);
+            $budget->syncCommitmentForDocument($document, $amount, requireSufficientFunds: false);
         }
     }
 

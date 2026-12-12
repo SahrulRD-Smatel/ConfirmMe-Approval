@@ -163,6 +163,7 @@ Route::middleware(['auth', 'verified', 'active', 'has_role'])->group(function ()
         Route::middleware('can:manage-bpd-report')->group(function () {
             Route::post('/period', [BpdReportController::class, 'storeOrUpdatePeriod'])->name('period.store');
             Route::patch('/period/{period}/toggle-lock', [BpdReportController::class, 'toggleLock'])->name('period.toggle-lock');
+            Route::post('/from-document/{document}', [BpdReportController::class, 'recordFromDocument'])->name('from-document');
             Route::post('/topups', [BpdReportController::class, 'storeTopup'])->name('topups.store');
             Route::put('/topups/{topup}', [BpdReportController::class, 'updateTopup'])->name('topups.update');
             Route::delete('/topups/{topup}', [BpdReportController::class, 'destroyTopup'])->name('topups.destroy');
@@ -180,6 +181,9 @@ Route::middleware(['auth', 'verified', 'active', 'has_role'])->group(function ()
 
         // Budgets
         Route::resource('budgets', BudgetController::class)->middleware('can:manage-budget');
+        Route::post('/documents/{document}/disburse', [DocumentController::class, 'disburseBudgetDocument'])
+            ->name('documents.disburse')
+            ->middleware('permission:manage-budget|create-invoice');
 
         // Purchase Orders
         Route::resource('po', PurchaseOrderController::class)->middleware('permission:create-po|manage-purchasing|print-po|view-finance-documents');

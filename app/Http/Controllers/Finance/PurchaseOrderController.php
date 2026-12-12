@@ -34,7 +34,7 @@ class PurchaseOrderController extends Controller
 
         // Get approved documents that need PO generation
         $pendingDocuments = Document::where('status', 'approved')
-            ->where('approval_type', 'po')
+            ->whereIn('approval_type', ['po', 'po_internal'])
             ->whereDoesntHave('purchaseOrder')
             ->with('user')
             ->latest()
@@ -55,7 +55,7 @@ class PurchaseOrderController extends Controller
             $document = Document::findOrFail($request->document_id);
         }
 
-        $documents = Document::where('approval_type', 'po')
+        $documents = Document::whereIn('approval_type', ['po', 'po_internal'])
             ->where('status', 'approved')
             ->whereDoesntHave('purchaseOrder')
             ->get();
@@ -99,47 +99,70 @@ class PurchaseOrderController extends Controller
         $taxAmount = $validated['tax_amount'] ?? 0;
         $totalAmount = $subtotal + $taxAmount;
 
-        // Validate against document's approved budget
-        $document = Document::find($validated['document_id']);
-        if ($document && $document->approved_budget > 0) {
-            if ($totalAmount > $document->approved_budget) {
-                return back()
-                    ->withInput()
-                    ->withErrors([
-                        'total' => 'Total PO (Rp ' . number_format($totalAmount, 0, ',', '.') .
-                            ') melebihi budget yang disetujui (Rp ' .
-                            number_format($document->approved_budget, 0, ',', '.') . ')!'
-                    ]);
+        // Validate document eligibility and prevent exceeding approved budget or double PO creation
+        $result = DB::transaction(function () use ($validated, $subtotal, $taxAmount, $totalAmount) {
+            $document = Document::whereKey($validated['document_id'])->lockForUpdate()->firstOrFail();
+
+            if (!in_array($document->approval_type, ['po', 'po_internal'], true)) {
+                return ['error' => 'Hanya dokumen bertipe PO yang dapat dibuatkan Purchase Order.'];
             }
-        }
 
-        $po = PurchaseOrder::create([
-            'document_id' => $validated['document_id'],
-            'vendor_name' => $validated['vendor_name'],
-            'vendor_address' => $validated['vendor_address'] ?? null,
-            'vendor_phone' => $validated['vendor_phone'] ?? null,
-            'vendor_email' => $validated['vendor_email'] ?? null,
-            'order_date' => $validated['order_date'],
-            'expected_delivery_date' => $validated['expected_delivery_date'] ?? null,
-            'tax_amount' => $taxAmount,
-            'terms_conditions' => $validated['terms_conditions'] ?? null,
-            'notes' => $validated['notes'] ?? null,
-            'subtotal' => $subtotal,
-            'total_amount' => $totalAmount,
-            'created_by' => auth()->id(),
-        ]);
+            if ($document->status !== 'approved') {
+                return ['error' => 'Dokumen harus berstatus Disetujui (Approved) sebelum dibuatkan Purchase Order.'];
+            }
 
-        foreach ($validated['items'] as $item) {
-            PurchaseOrderItem::create([
-                'purchase_order_id' => $po->id,
-                'item_name' => $item['item_name'],
-                'description' => $item['description'] ?? null,
-                'quantity' => $item['quantity'],
-                'unit' => $item['unit'],
-                'unit_price' => $item['unit_price'],
-                'total_price' => $item['quantity'] * $item['unit_price'],
+            if (PurchaseOrder::where('document_id', $document->id)->exists()) {
+                return ['error' => 'Purchase Order untuk dokumen ini sudah pernah dibuat.'];
+            }
+
+            if ($document->approved_budget > 0 && $totalAmount > $document->approved_budget) {
+                return [
+                    'field_error' => 'Total PO (Rp ' . number_format($totalAmount, 0, ',', '.') .
+                        ') melebihi budget yang disetujui (Rp ' .
+                        number_format($document->approved_budget, 0, ',', '.') . ')!',
+                ];
+            }
+
+            $po = PurchaseOrder::create([
+                'document_id' => $validated['document_id'],
+                'vendor_name' => $validated['vendor_name'],
+                'vendor_address' => $validated['vendor_address'] ?? null,
+                'vendor_phone' => $validated['vendor_phone'] ?? null,
+                'vendor_email' => $validated['vendor_email'] ?? null,
+                'order_date' => $validated['order_date'],
+                'expected_delivery_date' => $validated['expected_delivery_date'] ?? null,
+                'tax_amount' => $taxAmount,
+                'terms_conditions' => $validated['terms_conditions'] ?? null,
+                'notes' => $validated['notes'] ?? null,
+                'subtotal' => $subtotal,
+                'total_amount' => $totalAmount,
+                'created_by' => auth()->id(),
             ]);
+
+            foreach ($validated['items'] as $item) {
+                PurchaseOrderItem::create([
+                    'purchase_order_id' => $po->id,
+                    'item_name' => $item['item_name'],
+                    'description' => $item['description'] ?? null,
+                    'quantity' => $item['quantity'],
+                    'unit' => $item['unit'],
+                    'unit_price' => $item['unit_price'],
+                    'total_price' => $item['quantity'] * $item['unit_price'],
+                ]);
+            }
+
+            return ['po' => $po];
+        });
+
+        if (!empty($result['field_error'])) {
+            return back()->withInput()->withErrors(['total' => $result['field_error']]);
         }
+
+        if (!empty($result['error'])) {
+            return back()->withInput()->with('error', $result['error']);
+        }
+
+        $po = $result['po'];
 
         return redirect()->route('finance.po.show', $po)
             ->with('success', 'Purchase Order berhasil dibuat!');

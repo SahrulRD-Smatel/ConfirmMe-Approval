@@ -103,6 +103,10 @@ class AuditLog extends Model
         'category' => 'Kategori',
         'title' => 'Judul / Akomodasi',
         'notes' => 'Catatan',
+        'document_id' => 'Dokumen Referensi',
+        'budget_id' => 'Budget Finance',
+        'synced_budget_amount' => 'Realisasi Budget Tersinkron',
+        'finance_sync_mode' => 'Integrasi Keuangan / BPD',
     ];
 
     protected $fillable = [

@@ -767,6 +767,7 @@ class DatabaseSeeder extends Seeder
                     'priority' => 'normal',
                     'document_category' => 'Form 01A/HR-UMBPD/05',
                     'pdf_layout' => 'formulir_kerja',
+                    'finance_sync_mode' => 'bpd_ledger',
                     'terms_and_conditions' => "*) Keterangan:\nJenis Transportasi: [BIS] Bis; [PU] Pesawat Udara; [KA] Kerata Api\nKelas: [FC] Bisnis; [EKO] Ekonomi\nTanggal perkiraan kembali WAJIB dicantumkan meskipun belum dapat dipastikan.",
                     'notify_roles' => ['role:ga'],
                     'dynamic_fields' => [
@@ -825,6 +826,27 @@ class DatabaseSeeder extends Seeder
                 'department' => 'Operations',
                 'fiscal_year' => 2026,
                 'total_amount' => 1000000000,
+            ],
+            [
+                'name' => 'Anggaran Finance 2026',
+                'code' => 'FIN-2026',
+                'department' => 'Finance',
+                'fiscal_year' => 2026,
+                'total_amount' => 250000000,
+            ],
+            [
+                'name' => 'Anggaran Sales 2026',
+                'code' => 'SLS-2026',
+                'department' => 'Sales',
+                'fiscal_year' => 2026,
+                'total_amount' => 400000000,
+            ],
+            [
+                'name' => 'Anggaran Direksi 2026',
+                'code' => 'BOD-2026',
+                'department' => 'Board of Directors',
+                'fiscal_year' => 2026,
+                'total_amount' => 500000000,
             ],
         ];
 

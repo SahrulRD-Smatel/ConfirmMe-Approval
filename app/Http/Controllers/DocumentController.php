@@ -1163,6 +1163,66 @@ class DocumentController extends Controller
     }
 
     /**
+     * Record budget realization / disbursement for approved non-PO budget-committed documents.
+     */
+    public function disburseBudgetDocument(Document $document)
+    {
+        abort_unless(
+            auth()->user()->canAny(['manage-budget', 'create-invoice']),
+            403,
+            'Akses terbatas untuk mencatat realisasi anggaran dokumen.'
+        );
+
+        $result = DB::transaction(function () use ($document) {
+            $lockedDoc = Document::whereKey($document->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedDoc->approval_type !== 'only' || !$lockedDoc->isBudgetCommittedType()) {
+                return ['error' => 'Hanya pengajuan umum bertaut anggaran (budget_commit) yang dapat direalisasikan lewat aksi ini.'];
+            }
+
+            if ($lockedDoc->status !== 'approved') {
+                return ['error' => 'Hanya dokumen berstatus Disetujui yang dapat dicatat pencairan/realisasinya.'];
+            }
+
+            $amount = round((float) ($lockedDoc->approved_budget > 0 ? $lockedDoc->approved_budget : ($lockedDoc->estimated_budget ?? 0)), 2);
+
+            if ($amount > 0 && \Illuminate\Support\Facades\Schema::hasTable('budgets')) {
+                $budget = \App\Models\Budget::resolveForDocument($lockedDoc);
+                if ($budget) {
+                    $lockedBudget = \App\Models\Budget::whereKey($budget->id)->lockForUpdate()->first();
+                    if ($lockedBudget) {
+                        // Release commitment tracked for this specific document idempotently, then increment actual used
+                        $lockedBudget->syncCommitmentForDocument($lockedDoc, 0.0, requireSufficientFunds: false);
+                        $lockedBudget->increment('used_amount', $amount);
+                    }
+                }
+            }
+
+            $lockedDoc->update([
+                'status' => 'paid',
+                'completed_at' => now(),
+            ]);
+
+            ApprovalLog::log(
+                $lockedDoc,
+                'budget_used',
+                'Realisasi anggaran / pencairan dana dicatat sebesar Rp ' . number_format($amount, 0, ',', '.')
+            );
+
+            return ['amount' => $amount, 'number' => $lockedDoc->document_number];
+        });
+
+        if (!empty($result['error'])) {
+            return back()->with('error', $result['error']);
+        }
+
+        return back()->with('success', __('Pencairan & realisasi anggaran dokumen :doc (Rp :amount) berhasil dicatat.', [
+            'doc' => $result['number'],
+            'amount' => number_format($result['amount'], 0, ',', '.'),
+        ]));
+    }
+
+    /**
      * Calculate single row total from a dynamic table row, multiplying Qty x Unit Price if both exist.
      */
     protected function calculateDynamicTableRowTotal(array $tRow): float

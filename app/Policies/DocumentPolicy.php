@@ -61,6 +61,17 @@ class DocumentPolicy
             return true;
         }
 
+        // 7b. BPD-specific view access (Can view approved BPD-linked documents for reconciliation)
+        if (
+            function_exists('feature_active')
+            && feature_active('module_bpd')
+            && $user->canAny(['view-bpd-report', 'manage-bpd-report'])
+            && $document->isBpdLedgerType()
+            && in_array($document->status, ['approved', 'completed', 'paid'], true)
+        ) {
+            return true;
+        }
+
         // 8. Feature-specific access (Purchasing)
         if ($user->can('manage-purchasing') && in_array($document->approval_type, ['po', 'po_internal', 'purchase_request'])) {
             return true;

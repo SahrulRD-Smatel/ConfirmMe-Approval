@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Document;
+use App\Services\BpdReportService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Facades\Schema;
 
 class ReportController extends Controller
 {
@@ -162,7 +164,12 @@ class ReportController extends Controller
         // Legacy compatibility: budgetUsage for existing view
         $budgetUsage = $budgetSummary['used'];
 
-        return view('reports.finance', compact('budgetSummary', 'invoiceStats', 'monthlyData', 'loanStats', 'budgetUsage', 'currentYear'));
+        // Read-only BPD cashflow overview when module_bpd is active
+        $bpdOverview = (function_exists('feature_active') && feature_active('module_bpd') && Schema::hasTable('bpd_periods'))
+            ? app(BpdReportService::class)->buildFinanceOverviewPayload((int) $currentYear)
+            : null;
+
+        return view('reports.finance', compact('budgetSummary', 'invoiceStats', 'monthlyData', 'loanStats', 'budgetUsage', 'currentYear', 'bpdOverview'));
     }
 
     /**

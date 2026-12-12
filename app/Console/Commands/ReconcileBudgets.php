@@ -2,11 +2,14 @@
 
 namespace App\Console\Commands;
 
+use App\Models\BpdTopup;
 use App\Models\Budget;
 use App\Models\Document;
+use App\Models\DocumentTemplate;
 use App\Models\Invoice;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class ReconcileBudgets extends Command
 {
@@ -84,14 +87,12 @@ class ReconcileBudgets extends Command
 
     private function calculateUsedAmount(Budget $budget): float
     {
+        $totalUsed = 0.0;
+
         $invoices = Invoice::with('document')
             ->whereIn('status', ['paid', 'partial'])
-            ->whereHas('document', function ($q) use ($budget) {
-                $q->where('department', $budget->department);
-            })
+            ->whereHas('document')
             ->get();
-
-        $totalUsed = 0.0;
 
         foreach ($invoices as $invoice) {
             $doc = $invoice->document;
@@ -100,7 +101,8 @@ class ReconcileBudgets extends Command
             }
 
             $fiscalYear = (int) ($doc->approved_at?->year ?? $invoice->paid_at?->year ?? $invoice->created_at?->year ?? $budget->fiscal_year);
-            if ($fiscalYear !== (int) $budget->fiscal_year) {
+            $resolvedBudget = Budget::resolveForDocument($doc, $fiscalYear);
+            if (!$resolvedBudget || $resolvedBudget->id !== $budget->id) {
                 continue;
             }
 
@@ -113,25 +115,50 @@ class ReconcileBudgets extends Command
             $totalUsed += max(0.0, $paid);
         }
 
+        // Paid non-PO documents configured as budget_commit
+        $budgetCommitCodes = $this->getBudgetCommitTemplateCodes();
+        if (!empty($budgetCommitCodes)) {
+            $paidOnlyDocs = Document::where('approval_type', 'only')
+                ->whereIn('template', $budgetCommitCodes)
+                ->where('status', 'paid')
+                ->get();
+
+            foreach ($paidOnlyDocs as $doc) {
+                $fiscalYear = (int) ($doc->approved_at?->year ?? $doc->created_at?->year ?? $budget->fiscal_year);
+                $resolvedBudget = Budget::resolveForDocument($doc, $fiscalYear);
+                if ($resolvedBudget && $resolvedBudget->id === $budget->id) {
+                    $totalUsed += max(0.0, (float) ($doc->approved_budget ?: $doc->estimated_budget ?: 0));
+                }
+            }
+        }
+
+        // BPD Top-Ups explicitly linked to this Finance Budget
+        if (Schema::hasTable('bpd_topups') && Schema::hasColumn('bpd_topups', 'budget_id')) {
+            $bpdSynced = (float) BpdTopup::where('budget_id', $budget->id)
+                ->sum('synced_budget_amount');
+            $totalUsed += max(0.0, $bpdSynced);
+        }
+
         return round($totalUsed, 2);
     }
 
     private function calculateCommittedAmount(Budget $budget): float
     {
+        $totalCommitted = 0.0;
+
         $poDocs = Document::with(['purchaseOrder.invoices'])
             ->whereIn('approval_type', ['po', 'po_internal'])
-            ->where('department', $budget->department)
             ->whereIn('status', ['approved', 'completed'])
             ->get();
 
-        $totalCommitted = 0.0;
-
         foreach ($poDocs as $doc) {
             $fiscalYear = (int) ($doc->approved_at?->year ?? $doc->created_at?->year ?? $budget->fiscal_year);
-            if ($fiscalYear !== (int) $budget->fiscal_year) {
+            $resolvedBudget = Budget::resolveForDocument($doc, $fiscalYear);
+            if (!$resolvedBudget || $resolvedBudget->id !== $budget->id) {
                 continue;
             }
 
+            /** @var \App\Models\PurchaseOrder|null $po */
             $po = $doc->purchaseOrder;
             if (!$po || $po->status === 'draft') {
                 $paidOnDoc = Invoice::where('document_id', $doc->id)
@@ -148,6 +175,41 @@ class ReconcileBudgets extends Command
             }
         }
 
+        // Approved non-PO budget_commit documents awaiting disbursement
+        $budgetCommitCodes = $this->getBudgetCommitTemplateCodes();
+        if (!empty($budgetCommitCodes)) {
+            $approvedOnlyDocs = Document::where('approval_type', 'only')
+                ->whereIn('template', $budgetCommitCodes)
+                ->where('status', 'approved')
+                ->get();
+
+            foreach ($approvedOnlyDocs as $doc) {
+                $fiscalYear = (int) ($doc->approved_at?->year ?? $doc->created_at?->year ?? $budget->fiscal_year);
+                $resolvedBudget = Budget::resolveForDocument($doc, $fiscalYear);
+                if ($resolvedBudget && $resolvedBudget->id === $budget->id) {
+                    $totalCommitted += max(0.0, (float) ($doc->approved_budget ?: $doc->estimated_budget ?: 0));
+                }
+            }
+        }
+
         return round($totalCommitted, 2);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function getBudgetCommitTemplateCodes(): array
+    {
+        if (!Schema::hasTable('document_templates')) {
+            return [];
+        }
+
+        return DocumentTemplate::withTrashed()
+            ->get(['code', 'fields'])
+            ->filter(fn (DocumentTemplate $tpl) => $tpl->getFinanceSyncMode() === 'budget_commit')
+            ->pluck('code')
+            ->filter()
+            ->values()
+            ->all();
     }
 }

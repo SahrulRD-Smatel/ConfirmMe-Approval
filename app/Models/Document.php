@@ -10,6 +10,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
+/**
+ * @property-read \App\Models\User|null $user
+ * @property-read \App\Models\DocumentTemplate|null $documentTemplate
+ * @property-read \App\Models\PurchaseOrder|null $purchaseOrder
+ */
 class Document extends Model
 {
     use HasFactory, SoftDeletes;
@@ -285,11 +290,43 @@ class Document extends Model
     }
 
     /**
+     * Get all purchase orders for this document
+     */
+    public function purchaseOrders(): HasMany
+    {
+        return $this->hasMany(PurchaseOrder::class);
+    }
+
+    /**
      * Get the invoice for this document
      */
     public function invoice(): HasOne
     {
         return $this->hasOne(Invoice::class);
+    }
+
+    /**
+     * Get all invoices for this document
+     */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
+    }
+
+    /**
+     * Get BPD expenses linked to this document
+     */
+    public function bpdExpenses(): HasMany
+    {
+        return $this->hasMany(BpdExpense::class, 'document_id');
+    }
+
+    /**
+     * Get BPD topups linked to this document
+     */
+    public function bpdTopups(): HasMany
+    {
+        return $this->hasMany(BpdTopup::class, 'document_id');
     }
 
     /**
@@ -359,13 +396,28 @@ class Document extends Model
      */
     public function scopeFinancial($query)
     {
-        return $query->where(function ($q) {
+        $syncCodes = [];
+        if (\Illuminate\Support\Facades\Schema::hasTable('document_templates')) {
+            $syncCodes = DocumentTemplate::withTrashed()
+                ->get(['code', 'fields'])
+                ->filter(fn (DocumentTemplate $t) => in_array($t->getFinanceSyncMode(), ['budget_commit', 'bpd_ledger'], true))
+                ->pluck('code')
+                ->filter()
+                ->values()
+                ->all();
+        }
+
+        return $query->where(function ($q) use ($syncCodes) {
             $q->whereIn('approval_type', ['po', 'po_internal', 'invoice', 'loan', 'purchase_request'])
               ->orWhere('estimated_budget', '>', 0)
               ->orWhere('approved_budget', '>', 0)
               ->orWhere('original_budget', '>', 0)
               ->orWhere('confirmed_amount', '>', 0)
               ->orWhereIn('status', ['finance_review', 'waiting_disbursement', 'disbursed', 'repaying', 'paid', 'paid_off']);
+
+            if (!empty($syncCodes)) {
+                $q->orWhereIn('template', $syncCodes);
+            }
         });
     }
 
@@ -625,11 +677,56 @@ class Document extends Model
     }
 
     /**
+     * Resolve finance/BPD integration mode configured on this document's template.
+     */
+    public function getFinanceSyncMode(): string
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('document_templates') || empty($this->template)) {
+            return 'none';
+        }
+
+        $rawCode = is_object($this->template) ? ($this->template->code ?? '') : (string) $this->template;
+        if ($rawCode === '') {
+            return 'none';
+        }
+
+        $tpl = $this->relationLoaded('documentTemplate') && $this->documentTemplate
+            ? $this->documentTemplate
+            : DocumentTemplate::withTrashed()->where('code', $rawCode)->first();
+
+        return $tpl?->getFinanceSyncMode() ?? 'none';
+    }
+
+    /**
+     * Check whether approved budget on this document must reserve departmental Finance Budget.
+     */
+    public function isBudgetCommittedType(): bool
+    {
+        if (in_array($this->approval_type, ['po', 'po_internal'], true)) {
+            return true;
+        }
+
+        return $this->approval_type === 'only' && $this->getFinanceSyncMode() === 'budget_commit';
+    }
+
+    /**
+     * Check whether this document is bridged to the HRD BPD ledger.
+     */
+    public function isBpdLedgerType(): bool
+    {
+        return $this->getFinanceSyncMode() === 'bpd_ledger';
+    }
+
+    /**
      * Determine if this document is a financial document
      */
     public function isFinancial(): bool
     {
         if (in_array($this->approval_type, ['po', 'po_internal', 'invoice', 'loan', 'purchase_request'])) {
+            return true;
+        }
+
+        if ($this->getFinanceSyncMode() !== 'none') {
             return true;
         }
 

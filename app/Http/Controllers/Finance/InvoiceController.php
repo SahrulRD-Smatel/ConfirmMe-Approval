@@ -32,9 +32,9 @@ class InvoiceController extends Controller
             ->paginate(20)
             ->withQueryString();
 
-        $unpaidAmount = Invoice::whereNotIn('status', ['paid'])->sum('total_amount') - Invoice::whereNotIn('status', ['paid'])->sum('paid_amount');
+        $unpaidAmount = Invoice::whereNotIn('status', ['paid', 'cancelled'])->sum('total_amount') - Invoice::whereNotIn('status', ['paid', 'cancelled'])->sum('paid_amount');
         $paidAmount = Invoice::where('status', 'paid')->sum('total_amount');
-        $overdueCount = Invoice::where('status', '!=', 'paid')->where('due_date', '<', now())->count();
+        $overdueCount = Invoice::whereNotIn('status', ['paid', 'cancelled'])->where('due_date', '<', now())->count();
 
         // Get approved documents that need Invoice generation
         $pendingDocuments = Document::where('status', 'approved')
@@ -61,6 +61,7 @@ class InvoiceController extends Controller
 
         $documents = Document::where('approval_type', 'invoice')
             ->where('status', 'approved')
+            ->whereDoesntHave('invoice')
             ->get();
 
         return view('finance.invoices.create', compact('document', 'documents'));
@@ -88,13 +89,41 @@ class InvoiceController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        $invoice = Invoice::create([
-            ...$validated,
-            'tax_amount' => $validated['tax_amount'] ?? 0,
-            'total_amount' => $validated['subtotal'] + ($validated['tax_amount'] ?? 0),
-            'status' => 'issued',
-            'created_by' => auth()->id(),
-        ]);
+        $result = DB::transaction(function () use ($validated) {
+            $document = Document::whereKey($validated['document_id'])->lockForUpdate()->firstOrFail();
+
+            if ($document->status !== 'approved') {
+                return ['error' => 'Hanya dokumen berstatus Disetujui yang dapat dibuatkan Invoice.'];
+            }
+
+            if ($document->approval_type !== 'invoice' && empty($validated['purchase_order_id'])) {
+                return ['error' => 'Hanya dokumen bertipe Invoice atau lanjutan Purchase Order yang dapat dibuatkan Invoice.'];
+            }
+
+            $alreadyActive = Invoice::where('document_id', $document->id)
+                ->where('status', '!=', 'cancelled')
+                ->exists();
+            if ($alreadyActive) {
+                return ['error' => 'Invoice aktif untuk dokumen ini sudah ada.'];
+            }
+
+            $taxAmount = $validated['tax_amount'] ?? 0;
+            $invoice = Invoice::create([
+                ...$validated,
+                'tax_amount' => $taxAmount,
+                'total_amount' => $validated['subtotal'] + $taxAmount,
+                'status' => 'issued',
+                'created_by' => auth()->id(),
+            ]);
+
+            return ['invoice' => $invoice];
+        });
+
+        if (!empty($result['error'])) {
+            return back()->withInput()->with('error', $result['error']);
+        }
+
+        $invoice = $result['invoice'];
 
         return redirect()->route('finance.invoices.show', $invoice)
             ->with('success', 'Invoice berhasil dibuat!');
@@ -107,37 +136,43 @@ class InvoiceController extends Controller
     {
         abort_unless(auth()->user()->can('create-invoice'), 403, 'Akses terbatas untuk membuat Invoice dari PO.');
 
-        // Check if PO is issued
-        if ($po->status !== 'issued') {
-            return back()->with('error', 'Hanya PO yang sudah diterbitkan yang bisa dibuat invoice!');
+        $result = DB::transaction(function () use ($po) {
+            $lockedPo = PurchaseOrder::whereKey($po->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedPo->status !== 'issued') {
+                return ['error' => 'Hanya PO yang sudah diterbitkan yang bisa dibuat invoice!'];
+            }
+
+            if ($lockedPo->invoices()->exists()) {
+                return ['error' => 'Invoice untuk PO ini sudah ada!'];
+            }
+
+            $invoice = Invoice::create([
+                'document_id' => $lockedPo->document_id,
+                'purchase_order_id' => $lockedPo->id,
+                'vendor_name' => $lockedPo->vendor_name,
+                'vendor_address' => $lockedPo->vendor_address,
+                'invoice_date' => now(),
+                'due_date' => now()->addDays(30),
+                'subtotal' => $lockedPo->subtotal,
+                'tax_amount' => $lockedPo->tax_amount,
+                'total_amount' => $lockedPo->total_amount,
+                'notes' => 'Invoice dari ' . $lockedPo->po_number,
+                'status' => 'issued',
+                'created_by' => auth()->id(),
+            ]);
+
+            $lockedPo->update(['status' => 'completed']);
+
+            return ['invoice' => $invoice, 'po_number' => $lockedPo->po_number];
+        });
+
+        if (!empty($result['error'])) {
+            return back()->with('error', $result['error']);
         }
 
-        // Check if invoice already exists for this PO
-        if ($po->invoices()->exists()) {
-            return back()->with('error', 'Invoice untuk PO ini sudah ada!');
-        }
-
-        // Create invoice from PO data
-        $invoice = Invoice::create([
-            'document_id' => $po->document_id,
-            'purchase_order_id' => $po->id,
-            'vendor_name' => $po->vendor_name,
-            'vendor_address' => $po->vendor_address,
-            'invoice_date' => now(),
-            'due_date' => now()->addDays(30),
-            'subtotal' => $po->subtotal,
-            'tax_amount' => $po->tax_amount,
-            'total_amount' => $po->total_amount,
-            'notes' => 'Invoice dari ' . $po->po_number,
-            'status' => 'issued',
-            'created_by' => auth()->id(),
-        ]);
-
-        // Update PO status
-        $po->update(['status' => 'completed']);
-
-        return redirect()->route('finance.invoices.show', $invoice)
-            ->with('success', 'Invoice berhasil dibuat dari PO ' . $po->po_number . '!');
+        return redirect()->route('finance.invoices.show', $result['invoice'])
+            ->with('success', 'Invoice berhasil dibuat dari PO ' . $result['po_number'] . '!');
     }
 
     /**
@@ -306,10 +341,14 @@ class InvoiceController extends Controller
                         $budget->decrement('used_amount', min($previousPaidAmount, $budget->used_amount));
                     }
 
-                    // Revert committed_budget (kembalikan outstanding ke committed)
-                    $outstandingBeforeCancel = $invoice->total_amount - $previousPaidAmount;
-                    if ($outstandingBeforeCancel > 0) {
-                        $budget->decrement('committed_budget', min($outstandingBeforeCancel, $budget->committed_budget));
+                    // Only restore/revert committed_budget when this invoice actually drew from a committed budget (PO/budget_commit)
+                    $hadBudgetCommitment = $invoice->purchase_order_id !== null
+                        || $invoice->document->isBudgetCommittedType();
+                    if ($hadBudgetCommitment) {
+                        $outstandingBeforeCancel = $invoice->total_amount - $previousPaidAmount;
+                        if ($outstandingBeforeCancel > 0) {
+                            $budget->decrement('committed_budget', min($outstandingBeforeCancel, $budget->committed_budget));
+                        }
                     }
                 }
 
@@ -337,11 +376,17 @@ class InvoiceController extends Controller
             // Increment used_budget (money spent)
             $budget->increment('used_amount', $amount);
 
-            // Decrement committed_budget (was reserved, now spent)
-            $currentCommitted = $budget->committed_budget ?? 0;
-            $decrementAmount = min($amount, $currentCommitted);
-            if ($decrementAmount > 0) {
-                $budget->decrement('committed_budget', $decrementAmount);
+            // Release committed_budget ONLY if this document previously committed budget (PO / budget_commit),
+            // never eroding unrelated documents' committed_budget on direct non-PO invoices.
+            $hasPriorCommitment = $invoice->purchase_order_id !== null
+                || $invoice->document->isBudgetCommittedType();
+
+            if ($hasPriorCommitment) {
+                $currentCommitted = (float) ($budget->committed_budget ?? 0);
+                $decrementAmount = min($amount, $currentCommitted);
+                if ($decrementAmount > 0) {
+                    $budget->decrement('committed_budget', $decrementAmount);
+                }
             }
         }
     }

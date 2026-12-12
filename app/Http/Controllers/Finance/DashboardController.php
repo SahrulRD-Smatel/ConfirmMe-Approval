@@ -4,15 +4,23 @@ namespace App\Http\Controllers\Finance;
 
 use App\Http\Controllers\Controller;
 use App\Models\Budget;
+use App\Models\Department;
+use App\Models\Document;
+use App\Models\DocumentTemplate;
 use App\Models\EmployeeLoan;
 use App\Models\Invoice;
 use App\Models\PurchaseOrder;
-use App\Models\Document;
-use Illuminate\Http\Request;
+use App\Services\BpdReportService;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class DashboardController extends Controller
 {
+    public function __construct(protected BpdReportService $bpdService)
+    {
+    }
+
     /**
      * Finance Dashboard - Control Center Keuangan
      */
@@ -20,7 +28,7 @@ class DashboardController extends Controller
     {
         abort_unless(auth()->user()->hasRole('finance') || auth()->user()->canAny(['manage-budget', 'create-po', 'create-invoice', 'manage-purchasing', 'view-finance-documents']), 403, 'Akses dashboard finance terbatas untuk tim pengelola keuangan.');
 
-        $currentYear = date('Y');
+        $currentYear = (int) date('Y');
 
         // Document Stats (Zona A)
         $documentStats = $this->getDocumentStats();
@@ -81,6 +89,34 @@ class DashboardController extends Controller
             ->take(5)
             ->get();
 
+        // Pending budget-commit non-PO documents ready for Finance realization
+        $pendingBudgetDisbursements = collect();
+        if (Schema::hasTable('document_templates')) {
+            $budgetCommitCodes = DocumentTemplate::withTrashed()
+                ->get(['code', 'fields'])
+                ->filter(fn (DocumentTemplate $tpl) => $tpl->getFinanceSyncMode() === 'budget_commit')
+                ->pluck('code')
+                ->filter()
+                ->values()
+                ->all();
+
+            if (!empty($budgetCommitCodes)) {
+                $pendingBudgetDisbursements = Document::with(['user'])
+                    ->where('approval_type', 'only')
+                    ->whereIn('template', $budgetCommitCodes)
+                    ->where('status', 'approved')
+                    ->where('approved_budget', '>', 0)
+                    ->latest('approved_at')
+                    ->take(5)
+                    ->get();
+            }
+        }
+
+        // Read-only BPD overview when module_bpd is active
+        $bpdOverview = (function_exists('feature_active') && feature_active('module_bpd'))
+            ? $this->bpdService->buildFinanceOverviewPayload($currentYear)
+            : null;
+
         return view('finance.dashboard', compact(
             'documentStats',
             'budgetKPIs',
@@ -95,7 +131,9 @@ class DashboardController extends Controller
             'pendingPO',
             'pendingPOTotal',
             'loanStats',
-            'pendingLoans'
+            'pendingLoans',
+            'pendingBudgetDisbursements',
+            'bpdOverview'
         ));
     }
 
@@ -104,14 +142,21 @@ class DashboardController extends Controller
      */
     protected function getDocumentStats(): array
     {
-        $baseQuery = Document::whereIn('approval_type', ['po', 'invoice']);
+        $baseQuery = Document::financial();
+        $pendingStatuses = [
+            'submitted', 'pending', 'in_review',
+            'supervisor_review', 'manager_review', 'hrd_review',
+            'hrd_coordinator_review', 'purchasing_review',
+            'director_review', 'finance_review', 'presiden_review',
+            'revision', 'pending_requester_confirmation',
+        ];
 
         return [
             'total' => (clone $baseQuery)->count(),
-            'pending' => (clone $baseQuery)->whereIn('status', ['submitted', 'pending', 'in_review', 'finance_review'])->count(),
-            'approved' => (clone $baseQuery)->where('status', 'approved')->count(),
+            'pending' => (clone $baseQuery)->whereIn('status', $pendingStatuses)->count(),
+            'approved' => (clone $baseQuery)->whereIn('status', ['approved', 'waiting_disbursement'])->count(),
             'rejected' => (clone $baseQuery)->where('status', 'rejected')->count(),
-            'paid' => (clone $baseQuery)->where('status', 'paid')->count(),
+            'paid' => (clone $baseQuery)->whereIn('status', ['paid', 'completed', 'paid_off'])->count(),
         ];
     }
 
@@ -213,13 +258,20 @@ class DashboardController extends Controller
     }
 
     /**
-     * Get approval queue for Finance
+     * Get approval queue for Finance (all pending documents assigned to this Finance user)
      */
     protected function getApprovalQueue()
     {
+        $activeReviewStatuses = [
+            'submitted', 'pending', 'in_review',
+            'supervisor_review', 'manager_review', 'hrd_review',
+            'hrd_coordinator_review', 'purchasing_review',
+            'director_review', 'finance_review', 'presiden_review',
+        ];
+
         return Document::with(['user', 'currentApprover'])
             ->where('current_approver_id', auth()->id())
-            ->whereIn('approval_type', ['po', 'invoice'])
+            ->whereIn('status', $activeReviewStatuses)
             ->latest()
             ->take(10)
             ->get();
@@ -256,10 +308,15 @@ class DashboardController extends Controller
             }
         }
 
-        // High value pending requests
-        $highValueDocs = Document::where('current_approver_id', auth()->id())
-            ->whereIn('approval_type', ['po', 'invoice'])
-            ->whereIn('status', ['submitted', 'pending', 'in_review'])
+        // High value pending requests across all active approval workflow statuses
+        $highValueDocs = Document::financial()
+            ->where('current_approver_id', auth()->id())
+            ->whereIn('status', [
+                'submitted', 'pending', 'in_review',
+                'supervisor_review', 'manager_review', 'hrd_review',
+                'hrd_coordinator_review', 'purchasing_review',
+                'director_review', 'finance_review', 'presiden_review',
+            ])
             ->where('estimated_budget', '>', 50000000) // > 50 juta
             ->count();
 
@@ -269,6 +326,33 @@ class DashboardController extends Controller
                 'icon' => 'information-circle',
                 'message' => "{$highValueDocs} pengajuan bernilai tinggi menunggu review",
             ];
+        }
+
+        // Active departments missing an active Budget in the current fiscal year
+        if (Schema::hasTable('departments')) {
+            $coveredDepts = $budgets
+                ->where('is_active', true)
+                ->pluck('department')
+                ->filter()
+                ->map(fn ($d) => mb_strtolower(trim((string) $d)))
+                ->all();
+
+            $missingBudgetDepts = Department::allActive()
+                ->filter(function (Department $dept) use ($coveredDepts) {
+                    $nameLow = mb_strtolower(trim((string) $dept->name));
+                    $codeLow = mb_strtolower(trim((string) $dept->code));
+                    return !in_array($nameLow, $coveredDepts, true) && !in_array($codeLow, $coveredDepts, true);
+                })
+                ->pluck('name')
+                ->values();
+
+            if ($missingBudgetDepts->isNotEmpty()) {
+                $alerts[] = [
+                    'type' => 'info',
+                    'icon' => 'banknotes',
+                    'message' => 'Departemen belum memiliki anggaran aktif ' . date('Y') . ': ' . $missingBudgetDepts->implode(', '),
+                ];
+            }
         }
 
         // Overdue invoices

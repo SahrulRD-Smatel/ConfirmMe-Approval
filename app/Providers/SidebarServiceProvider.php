@@ -80,7 +80,7 @@ class SidebarServiceProvider extends ServiceProvider
                 if (feature_active('module_finance')) {
                     if ($user->canAny(['create-po', 'manage-purchasing', 'view-finance-documents', 'print-po']) || $user->hasRole('finance')) {
                         $data['pendingPOCount'] = \App\Models\Document::where('status', 'approved')
-                            ->where('approval_type', 'po')
+                            ->whereIn('approval_type', ['po', 'po_internal'])
                             ->whereDoesntHave('purchaseOrder')
                             ->count();
                     }

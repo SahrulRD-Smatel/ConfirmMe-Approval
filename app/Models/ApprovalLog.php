@@ -78,6 +78,7 @@ class ApprovalLog extends Model
             'invoice_generated' => 'Invoice Dibuat',
             'budget_committed' => 'Anggaran Dipesan',
             'budget_adjusted' => 'Penyesuaian Anggaran',
+            'budget_used' => 'Anggaran Terealisasi',
             default => ucfirst(str_replace('_', ' ', $this->action)),
         };
     }

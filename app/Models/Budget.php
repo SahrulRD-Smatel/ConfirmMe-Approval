@@ -126,24 +126,85 @@ class Budget extends Model
     }
 
     /**
-     * Resolve the active budget belonging to a document's department and fiscal year.
+     * Resolve the active budget belonging to a document via explicit budget_code
+     * or department alias matching within the target fiscal year.
      */
     public static function resolveForDocument(?Document $document, ?int $preferredYear = null): ?self
     {
-        if (!$document || empty($document->department)) {
+        if (!$document) {
             return null;
         }
 
         $targetYear = $preferredYear ?? ($document->approved_at?->year ?? (int) date('Y'));
+        $meta = is_array($document->metadata) ? $document->metadata : [];
+        $budgetCode = trim((string) ($meta['budget_code'] ?? ''));
+
+        if ($budgetCode !== '') {
+            $lowerCode = mb_strtolower($budgetCode);
+            $byCode = self::active()
+                ->forYear($targetYear)
+                ->whereRaw('LOWER(code) = ?', [$lowerCode])
+                ->first();
+
+            if (!$byCode && $targetYear !== (int) date('Y')) {
+                $byCode = self::active()
+                    ->forYear((int) date('Y'))
+                    ->whereRaw('LOWER(code) = ?', [$lowerCode])
+                    ->first();
+            }
+
+            if (!$byCode) {
+                $byCode = self::active()
+                    ->whereRaw('LOWER(code) = ?', [$lowerCode])
+                    ->orderByDesc('fiscal_year')
+                    ->first();
+            }
+
+            if ($byCode) {
+                return $byCode;
+            }
+        }
+
+        if (empty($document->department)) {
+            return null;
+        }
+
+        $deptCandidates = [trim((string) $document->department)];
+        if (Schema::hasTable('departments')) {
+            $deptModel = Department::query()
+                ->whereRaw('LOWER(name) = ? OR LOWER(code) = ?', [
+                    mb_strtolower($deptCandidates[0]),
+                    mb_strtolower($deptCandidates[0]),
+                ])
+                ->first();
+            if ($deptModel) {
+                $deptCandidates = array_values(array_unique(array_filter([
+                    $deptCandidates[0],
+                    trim((string) $deptModel->name),
+                    trim((string) $deptModel->code),
+                ])));
+            }
+        }
+
+        $lowerCandidates = array_map(fn (string $d) => mb_strtolower($d), $deptCandidates);
+
         $budget = self::active()
             ->forYear($targetYear)
-            ->forDepartment($document->department)
+            ->where(function ($q) use ($lowerCandidates) {
+                foreach ($lowerCandidates as $cand) {
+                    $q->orWhereRaw('LOWER(department) = ?', [$cand]);
+                }
+            })
             ->first();
 
         if (!$budget && $targetYear !== (int) date('Y')) {
             $budget = self::active()
                 ->forYear((int) date('Y'))
-                ->forDepartment($document->department)
+                ->where(function ($q) use ($lowerCandidates) {
+                    foreach ($lowerCandidates as $cand) {
+                        $q->orWhereRaw('LOWER(department) = ?', [$cand]);
+                    }
+                })
                 ->first();
         }
 
@@ -252,7 +313,7 @@ class Budget extends Model
 
         // Legacy fallback for documents finalized before approval_logs budget tracking
         $approvedBudget = (float) ($document->approved_budget ?? 0);
-        $wasWorkflowApproved = in_array($document->approval_type, ['po', 'po_internal'], true)
+        $wasWorkflowApproved = $document->isBudgetCommittedType()
             && $approvedBudget > 0
             && $document->approved_at !== null
             && $document->approvals()->where('status', 'approved')->exists();
