@@ -621,6 +621,499 @@ class BpdAndFinanceSyncTest extends TestCase
         $editRoleResp->assertDontSee('bg-blue-100');
     }
 
+    public function test_reports_finance_rbac_and_sidebar_separation(): void
+    {
+        $this->actingAs($this->staffIt)->get(route('reports.finance'))->assertStatus(403);
+        $this->actingAs($this->supervisorIt)->get(route('reports.finance'))->assertStatus(403);
+        $this->actingAs($this->bpdManager)->get(route('reports.finance'))->assertStatus(403);
+        $this->actingAs($this->admin)->get(route('reports.finance'))->assertStatus(403);
+
+        // BPD user must never see Laporan Keuangan in sidebar
+        $bpdResp = $this->actingAs($this->bpdManager)->get(route('reports.bpd.index'));
+        $bpdResp->assertOk();
+        $bpdResp->assertSee('Laporan BPD');
+        $bpdResp->assertDontSee('Laporan Keuangan');
+
+        // General admin (with view-reports only, no finance permission) sees Laporan Dokumen but not Laporan Keuangan
+        $adminReportsResp = $this->actingAs($this->admin)->get(route('reports.index'));
+        $adminReportsResp->assertOk();
+        $adminReportsResp->assertDontSee('Laporan Keuangan');
+
+        // Finance user sees Laporan Keuangan + BPD summary (even when module_loan is active)
+        $finReportsResp = $this->actingAs($this->finance)->get(route('reports.index'));
+        $finReportsResp->assertOk();
+        $finReportsResp->assertSee('Laporan Keuangan');
+        $finReportsResp->assertSee('Laporan Dokumen');
+
+        BpdPeriod::create([
+            'year' => (int) date('Y'),
+            'month' => (int) date('n'),
+            'opening_balance' => 0,
+            'total_topup' => 1000000,
+            'total_expense' => 250000,
+            'closing_balance' => 750000,
+            'status' => 'open',
+            'created_by' => $this->bpdManager->id,
+        ]);
+
+        $finFinanceReportResp = $this->actingAs($this->finance)->get(route('reports.finance'));
+        $finFinanceReportResp->assertOk();
+        $finFinanceReportResp->assertSee('Terpakai (Aktual)');
+        $finFinanceReportResp->assertSee('Komitmen (PO / Non-PO)');
+        $finFinanceReportResp->assertSee('Ringkasan Operasional BPD (HRD)');
+
+        // Disabling module_finance locks /reports/finance even for finance users
+        DB::table('system_features')->where('key', 'module_finance')->update(['is_active' => false]);
+        Cache::forget('system_feature_module_finance');
+
+        $this->actingAs($this->finance)->get(route('reports.finance'))->assertStatus(403);
+    }
+
+    public function test_budget_index_shows_committed_available_and_reconcile_repairs_drift(): void
+    {
+        $year = (int) date('Y');
+        $budgetIt = Budget::create([
+            'name' => 'Anggaran IT ' . $year,
+            'code' => 'IT-' . $year,
+            'department' => 'IT',
+            'fiscal_year' => $year,
+            'total_amount' => 100000000,
+            'used_amount' => 12345000, // Drifted stale value
+            'committed_budget' => 9999000, // Drifted stale value
+            'is_active' => true,
+            'created_by' => $this->finance->id,
+        ]);
+
+        // Active approved PO (20M committed)
+        $activePoDoc = Document::create([
+            'document_number' => 'DOC-PO-COMMIT-01',
+            'title' => 'Pengadaan Switch Core',
+            'approval_type' => 'po',
+            'department' => 'IT',
+            'status' => 'approved',
+            'user_id' => $this->staffIt->id,
+            'estimated_budget' => 20000000,
+            'approved_budget' => 20000000,
+            'approved_at' => now(),
+            'budget_committed' => true,
+        ]);
+        PurchaseOrder::create([
+            'po_number' => 'PO-2026-001',
+            'document_id' => $activePoDoc->id,
+            'vendor_name' => 'Vendor Switch',
+            'order_date' => now()->toDateString(),
+            'subtotal' => 20000000,
+            'tax_amount' => 0,
+            'total_amount' => 20000000,
+            'status' => 'issued',
+            'created_by' => $this->finance->id,
+        ]);
+
+        // Paid completed PO + Invoice (15M actual used, 0 committed)
+        $paidPoDoc = Document::create([
+            'document_number' => 'DOC-PO-PAID-02',
+            'title' => 'Lisensi Firewall',
+            'approval_type' => 'po',
+            'department' => 'IT',
+            'status' => 'completed',
+            'user_id' => $this->staffIt->id,
+            'estimated_budget' => 15000000,
+            'approved_budget' => 15000000,
+            'approved_at' => now(),
+            'completed_at' => now(),
+            'budget_committed' => false,
+        ]);
+        $paidPo = PurchaseOrder::create([
+            'po_number' => 'PO-2026-002',
+            'document_id' => $paidPoDoc->id,
+            'vendor_name' => 'Vendor Sec',
+            'order_date' => now()->toDateString(),
+            'subtotal' => 15000000,
+            'tax_amount' => 0,
+            'total_amount' => 15000000,
+            'status' => 'completed',
+            'created_by' => $this->finance->id,
+        ]);
+        Invoice::create([
+            'invoice_number' => 'INV-2026-002',
+            'document_id' => $paidPoDoc->id,
+            'purchase_order_id' => $paidPo->id,
+            'vendor_name' => 'Vendor Sec',
+            'invoice_date' => now()->toDateString(),
+            'due_date' => now()->addDays(14)->toDateString(),
+            'subtotal' => 15000000,
+            'tax_amount' => 0,
+            'total_amount' => 15000000,
+            'paid_amount' => 15000000,
+            'status' => 'paid',
+            'paid_at' => now(),
+            'created_by' => $this->finance->id,
+        ]);
+
+        $indexResp = $this->actingAs($this->finance)->get(route('finance.budgets.index'));
+        $indexResp->assertOk();
+        $indexResp->assertSee('Komitmen (PO / Non-PO)');
+        $indexResp->assertSee('Tersedia');
+        $indexResp->assertSee('Rekonsiliasi Saldo');
+
+        $this->actingAs($this->staffIt)->post(route('finance.budgets.reconcile'))->assertStatus(403);
+
+        $reconcileResp = $this->actingAs($this->finance)->post(route('finance.budgets.reconcile'));
+        $reconcileResp->assertRedirect();
+
+        $budgetIt->refresh();
+        $this->assertEquals(15000000.0, (float) $budgetIt->used_amount);
+        $this->assertEquals(20000000.0, (float) $budgetIt->committed_budget);
+        $this->assertDatabaseHas('audit_logs', [
+            'user_id' => $this->finance->id,
+            'event' => 'updated',
+        ]);
+    }
+
+    public function test_unified_outflows_bpd_deficit_alert_and_finance_bpd_budget_linking(): void
+    {
+        $year = (int) date('Y');
+        $month = (int) date('n');
+
+        $budgetIt = Budget::create([
+            'name' => 'Anggaran IT ' . $year,
+            'code' => 'IT-' . $year,
+            'department' => 'IT',
+            'fiscal_year' => $year,
+            'total_amount' => 100000000,
+            'used_amount' => 7000000,
+            'committed_budget' => 6000000,
+            'is_active' => true,
+            'created_by' => $this->finance->id,
+        ]);
+
+        $budgetHr = Budget::create([
+            'name' => 'Anggaran HR ' . $year,
+            'code' => 'HR-' . $year,
+            'department' => 'Human Resources',
+            'fiscal_year' => $year,
+            'total_amount' => 80000000,
+            'used_amount' => 0,
+            'committed_budget' => 0,
+            'is_active' => true,
+            'created_by' => $this->finance->id,
+        ]);
+
+        // 1) Partial invoice on IT: 4,000,000 paid
+        $poDoc = Document::create([
+            'document_number' => 'DOC-IT-PARTIAL',
+            'title' => 'Pengadaan UPS',
+            'approval_type' => 'po',
+            'department' => 'IT',
+            'status' => 'approved',
+            'user_id' => $this->staffIt->id,
+            'estimated_budget' => 10000000,
+            'approved_budget' => 10000000,
+            'approved_at' => now(),
+        ]);
+        $po = PurchaseOrder::create([
+            'po_number' => 'PO-IT-PARTIAL',
+            'document_id' => $poDoc->id,
+            'vendor_name' => 'Vendor UPS',
+            'order_date' => now()->toDateString(),
+            'subtotal' => 10000000,
+            'tax_amount' => 0,
+            'total_amount' => 10000000,
+            'status' => 'issued',
+            'created_by' => $this->finance->id,
+        ]);
+        Invoice::create([
+            'invoice_number' => 'INV-IT-PARTIAL',
+            'document_id' => $poDoc->id,
+            'purchase_order_id' => $po->id,
+            'vendor_name' => 'Vendor UPS',
+            'invoice_date' => now()->toDateString(),
+            'due_date' => now()->addDays(7)->toDateString(),
+            'subtotal' => 10000000,
+            'tax_amount' => 0,
+            'total_amount' => 10000000,
+            'paid_amount' => 4000000,
+            'status' => 'partial',
+            'paid_at' => now(),
+            'created_by' => $this->finance->id,
+        ]);
+
+        // 2) Paid Non-PO budget_commit document on IT: 3,000,000 paid
+        DocumentTemplate::create([
+            'name' => 'Reimbursement Ops IT',
+            'code' => 'CUSTOM_REIMBURSE_IT',
+            'approval_type' => 'only',
+            'workflow' => ['role:finance'],
+            'fields' => ['finance_sync_mode' => 'budget_commit'],
+            'is_active' => true,
+            'created_by' => $this->admin->id,
+        ]);
+        Document::create([
+            'document_number' => 'DOC-NONPO-IT',
+            'title' => 'Reimburse Lisensi CLI',
+            'template' => 'CUSTOM_REIMBURSE_IT',
+            'approval_type' => 'only',
+            'department' => 'IT',
+            'status' => 'paid',
+            'user_id' => $this->staffIt->id,
+            'estimated_budget' => 3000000,
+            'approved_budget' => 3000000,
+            'approved_at' => now(),
+            'completed_at' => now(),
+        ]);
+
+        // 3) BPD period with unlinked 5M top-up & 12M expense -> -7M closing balance deficit
+        $period = BpdPeriod::create([
+            'year' => $year,
+            'month' => $month,
+            'opening_balance' => 0,
+            'total_topup' => 5000000,
+            'total_expense' => 12000000,
+            'closing_balance' => -7000000,
+            'status' => 'open',
+            'created_by' => $this->bpdManager->id,
+        ]);
+        $topup = BpdTopup::create([
+            'bpd_period_id' => $period->id,
+            'budget_id' => null,
+            'synced_budget_amount' => 0,
+            'topup_date' => now()->toDateString(),
+            'amount' => 5000000,
+            'description' => 'Top-Up BPD Operasional Tim Lapangan',
+            'created_by' => $this->bpdManager->id,
+        ]);
+        BpdExpense::create([
+            'bpd_period_id' => $period->id,
+            'category' => 'BPD',
+            'title' => 'Dinas Lapangan Urgent',
+            'unit_cost' => 12000000,
+            'quantity' => 1,
+            'total_amount' => 12000000,
+            'person_name' => 'Tim Teknis',
+            'expense_date' => now()->toDateString(),
+            'project_name' => 'Rollout',
+            'created_by' => $this->bpdManager->id,
+        ]);
+
+        // RBAC: HRD BPD manager & regular staff cannot link BPD top-ups to Finance budgets
+        $this->actingAs($this->bpdManager)->patch(route('finance.bpd-topups.link-budget', $topup), [
+            'budget_id' => $budgetHr->id,
+        ])->assertStatus(403);
+        $this->actingAs($this->staffIt)->patch(route('finance.bpd-topups.link-budget', $topup), [
+            'budget_id' => $budgetHr->id,
+        ])->assertStatus(403);
+
+        // Before linking: Finance dashboard sees BPD deficit alert, unlinked top-up & 7M IT actual outflow
+        $dashBefore = $this->actingAs($this->finance)->get(route('finance.dashboard'));
+        $dashBefore->assertOk();
+        $dashBefore->assertSee('Top-Up BPD Belum Tertaut Budget');
+        $dashBefore->assertSee('7.000.000');
+        $cashBefore = $dashBefore->viewData('cashFlowData');
+        $this->assertEquals(7000000.0, (float) ($cashBefore['used'][$month - 1] ?? 0));
+        $distBefore = $dashBefore->viewData('distributionData');
+        $this->assertEquals(['IT'], $distBefore['labels']);
+        $this->assertEquals([7000000.0], $distBefore['values']);
+
+        // Finance links the 5M BPD top-up to HR budget
+        $this->actingAs($this->finance)->patch(route('finance.bpd-topups.link-budget', $topup), [
+            'budget_id' => $budgetHr->id,
+        ])->assertRedirect();
+
+        $topup->refresh();
+        $budgetHr->refresh();
+        $this->assertEquals($budgetHr->id, $topup->budget_id);
+        $this->assertEquals(5000000.0, (float) $topup->synced_budget_amount);
+        $this->assertEquals(5000000.0, (float) $budgetHr->used_amount);
+
+        // Idempotent re-submit with same budget does NOT double-charge
+        $this->actingAs($this->finance)->patch(route('finance.bpd-topups.link-budget', $topup), [
+            'budget_id' => $budgetHr->id,
+        ])->assertRedirect();
+        $this->assertEquals(5000000.0, (float) $budgetHr->fresh()->used_amount);
+
+        // After linking: Dashboard & Reports Finance unify Invoice (4M) + Non-PO (3M) + BPD Top-Up (5M) = 12M
+        $dashAfter = $this->actingAs($this->finance)->get(route('finance.dashboard'));
+        $dashAfter->assertOk();
+        $cashAfter = $dashAfter->viewData('cashFlowData');
+        $this->assertEquals(12000000.0, (float) ($cashAfter['used'][$month - 1] ?? 0));
+        $distAfter = $dashAfter->viewData('distributionData');
+        $distMap = array_combine($distAfter['labels'], $distAfter['values']);
+        $this->assertEquals(7000000.0, (float) ($distMap['IT'] ?? 0));
+        $this->assertEquals(5000000.0, (float) ($distMap['Human Resources'] ?? 0));
+
+        $reportAfter = $this->actingAs($this->finance)->get(route('reports.finance', ['year' => $year]));
+        $reportAfter->assertOk();
+        $breakdown = $reportAfter->viewData('outflowBreakdown');
+        $this->assertEquals(4000000.0, (float) $breakdown['invoice']);
+        $this->assertEquals(3000000.0, (float) $breakdown['non_po']);
+        $this->assertEquals(5000000.0, (float) $breakdown['bpd_topup']);
+        $this->assertEquals(12000000.0, (float) $reportAfter->viewData('trackedOutflowTotal'));
+        $monthlyRows = $reportAfter->viewData('monthlyData')->keyBy('month');
+        $this->assertEquals(3, (int) $monthlyRows[$month]->count);
+        $this->assertEquals(12000000.0, (float) $monthlyRows[$month]->total);
+
+        // Unlinking releases HR budget cleanly back to 0
+        $this->actingAs($this->finance)->patch(route('finance.bpd-topups.link-budget', $topup), [
+            'budget_id' => '',
+        ])->assertRedirect();
+        $this->assertNull($topup->fresh()->budget_id);
+        $this->assertEquals(0.0, (float) $topup->fresh()->synced_budget_amount);
+        $this->assertEquals(0.0, (float) $budgetHr->fresh()->used_amount);
+    }
+
+    public function test_cascading_guards_navigation_inactive_budget_linking_and_po_only_invoice_payment(): void
+    {
+        $year = (int) date('Y');
+
+        // 1) Purchasing user (create-po only) sees finance dashboard WITHOUT Laporan Keuangan button (no 403 trap)
+        $purchasingRole = Role::firstOrCreate(['name' => 'purchasing_test', 'guard_name' => 'web']);
+        $purchasingRole->syncPermissions(['create-po', 'print-po']);
+        $purchasingUser = User::factory()->create([
+            'name' => 'Purchasing Only',
+            'email' => 'purchasing.only@confirmme.test',
+            'department' => 'Operations',
+            'is_active' => true,
+        ]);
+        $purchasingUser->assignRole($purchasingRole);
+
+        $purchasingDash = $this->actingAs($purchasingUser)->get(route('finance.dashboard'));
+        $purchasingDash->assertOk();
+        $purchasingDash->assertDontSee(route('reports.finance'));
+        $this->actingAs($purchasingUser)->get(route('reports.finance'))->assertStatus(403);
+
+        // 2) Finance user WITHOUT view-reports can access reports.finance and Kembali links back to finance.dashboard (not 403 reports.index)
+        $finNoReportsRole = Role::firstOrCreate(['name' => 'finance_no_reports', 'guard_name' => 'web']);
+        $finNoReportsRole->syncPermissions(['manage-budget']);
+        $finNoReportsUser = User::factory()->create([
+            'name' => 'Budget Mgr Only',
+            'email' => 'budget.only@confirmme.test',
+            'department' => 'Finance',
+            'is_active' => true,
+        ]);
+        $finNoReportsUser->assignRole($finNoReportsRole);
+
+        $reportResp = $this->actingAs($finNoReportsUser)->get(route('reports.finance'));
+        $reportResp->assertOk();
+        $reportResp->assertSee('href="' . route('finance.dashboard') . '"', false);
+        $reportResp->assertDontSee('href="' . route('reports.index') . '"', false);
+
+        // 3) Inactive/soft-deleted budget cannot be linked to BPD Top-Up, and linked budget cannot be deleted
+        $activeBudget = Budget::create([
+            'name' => 'Anggaran IT Aktif',
+            'code' => 'IT-ACT-' . $year,
+            'department' => 'IT',
+            'fiscal_year' => $year,
+            'total_amount' => 50000000,
+            'used_amount' => 0,
+            'committed_budget' => 0,
+            'is_active' => true,
+            'created_by' => $this->finance->id,
+        ]);
+        $inactiveBudget = Budget::create([
+            'name' => 'Anggaran IT Nonaktif',
+            'code' => 'IT-INACT-' . $year,
+            'department' => 'IT',
+            'fiscal_year' => $year,
+            'total_amount' => 50000000,
+            'used_amount' => 0,
+            'committed_budget' => 0,
+            'is_active' => false,
+            'created_by' => $this->finance->id,
+        ]);
+        $period = BpdPeriod::create([
+            'year' => $year,
+            'month' => (int) date('n'),
+            'opening_balance' => 0,
+            'total_topup' => 2000000,
+            'total_expense' => 0,
+            'closing_balance' => 2000000,
+            'status' => 'open',
+            'created_by' => $this->bpdManager->id,
+        ]);
+        $topup = BpdTopup::create([
+            'bpd_period_id' => $period->id,
+            'budget_id' => null,
+            'synced_budget_amount' => 0,
+            'topup_date' => now()->toDateString(),
+            'amount' => 2000000,
+            'description' => 'Top-Up Uji Validasi Budget',
+            'created_by' => $this->bpdManager->id,
+        ]);
+
+        // Attempt linking inactive budget -> validation fails
+        $this->actingAs($this->finance)
+            ->patch(route('finance.bpd-topups.link-budget', $topup), ['budget_id' => $inactiveBudget->id])
+            ->assertSessionHasErrors('budget_id');
+        $this->assertNull($topup->fresh()->budget_id);
+
+        // Link active budget -> works, then destroy is blocked even if used_amount adjusted to 0
+        $this->actingAs($this->finance)
+            ->patch(route('finance.bpd-topups.link-budget', $topup), ['budget_id' => $activeBudget->id])
+            ->assertRedirect();
+        $activeBudget->update(['used_amount' => 0, 'committed_budget' => 0]);
+        $this->actingAs($this->finance)
+            ->delete(route('finance.budgets.destroy', $activeBudget))
+            ->assertRedirect();
+        $this->assertDatabaseHas('budgets', ['id' => $activeBudget->id, 'deleted_at' => null]);
+
+        // Restore used_amount and unlink for clean PO-only invoice check
+        $this->actingAs($this->finance)
+            ->patch(route('finance.bpd-topups.link-budget', $topup), ['budget_id' => ''])
+            ->assertRedirect();
+
+        // 4) Invoice with document_id = null but purchase_order_id -> document updates Budget on payment & cancel cleanly
+        $activeBudget->update(['used_amount' => 0, 'committed_budget' => 10000000]);
+        $poDoc = Document::create([
+            'document_number' => 'DOC-PO-LINK-ONLY',
+            'title' => 'Pengadaan Router Cabang',
+            'approval_type' => 'po',
+            'department' => 'IT',
+            'status' => 'approved',
+            'user_id' => $this->staffIt->id,
+            'estimated_budget' => 10000000,
+            'approved_budget' => 10000000,
+            'approved_at' => now(),
+            'budget_committed' => true,
+        ]);
+        $po = PurchaseOrder::create([
+            'po_number' => 'PO-LINK-ONLY',
+            'document_id' => $poDoc->id,
+            'vendor_name' => 'Vendor Router',
+            'order_date' => now()->toDateString(),
+            'subtotal' => 10000000,
+            'tax_amount' => 0,
+            'total_amount' => 10000000,
+            'status' => 'completed',
+            'created_by' => $this->finance->id,
+        ]);
+        $invoiceViaPoOnly = Invoice::create([
+            'invoice_number' => 'INV-VIA-PO-ONLY',
+            'document_id' => null,
+            'purchase_order_id' => $po->id,
+            'vendor_name' => 'Vendor Router',
+            'invoice_date' => now()->toDateString(),
+            'due_date' => now()->addDays(14)->toDateString(),
+            'subtotal' => 10000000,
+            'tax_amount' => 0,
+            'total_amount' => 10000000,
+            'paid_amount' => 0,
+            'status' => 'issued',
+            'created_by' => $this->finance->id,
+        ]);
+
+        // Pay 10M full -> committed drops 10M -> 0, used jumps 0 -> 10M, linked PO document becomes paid
+        $this->actingAs($this->finance)->post(route('finance.invoices.payment', $invoiceViaPoOnly))->assertRedirect();
+        $activeBudget->refresh();
+        $this->assertEquals(10000000.0, (float) $activeBudget->used_amount);
+        $this->assertEquals(0.0, (float) $activeBudget->committed_budget);
+        $this->assertEquals('paid', $poDoc->fresh()->status);
+
+        // Reconcile matches exact same totals (zero drift)
+        $reconciled = Budget::reconcileAll(false);
+        $itRow = collect($reconciled['results'])->first(fn ($r) => $r['budget']->id === $activeBudget->id);
+        $this->assertFalse($itRow['changed']);
+    }
+
     private function createFullSyncSchema(): void
     {
         Schema::create('users', function (Blueprint $table) {

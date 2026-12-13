@@ -16,10 +16,12 @@
                     class="hover:scale-105 transition-transform">
                     {{ __('Laporan Dokumen') }}
                 </x-ui.button>
+                @if(feature_active('module_finance') && auth()->user()->canAny(['manage-budget', 'create-invoice', 'view-finance-documents', 'menu-executive-dashboard']))
                 <x-ui.button href="{{ route('reports.finance') }}" variant="secondary" icon="banknotes"
                     class="hover:scale-105 transition-transform">
                     {{ __('Laporan Keuangan') }}
                 </x-ui.button>
+                @endif
                 @if(feature_active('module_bpd') && auth()->user()->can('view-bpd-report'))
                 <x-ui.button href="{{ route('reports.bpd.index') }}" variant="secondary" icon="presentation-chart-bar"
                     class="hover:scale-105 transition-transform">

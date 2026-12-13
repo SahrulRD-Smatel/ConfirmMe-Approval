@@ -28,7 +28,14 @@
                         @endfor
                     </select>
                 </form>
-                <x-ui.button href="{{ route('reports.index') }}" variant="secondary" icon="arrow-left" size="sm">
+                @php
+                    $financeReportBackUrl = auth()->user()->can('view-reports')
+                        ? route('reports.index')
+                        : (feature_active('module_finance') && auth()->user()->canAny(['manage-budget', 'create-po', 'create-invoice', 'manage-purchasing', 'print-po', 'print-invoice', 'view-finance-documents'])
+                            ? route('finance.dashboard')
+                            : (auth()->user()->can('menu-executive-dashboard') ? route('executive.dashboard') : route('dashboard')));
+                @endphp
+                <x-ui.button href="{{ $financeReportBackUrl }}" variant="secondary" icon="arrow-left" size="sm">
                     {{ __('Kembali') }}
                 </x-ui.button>
             </div>
@@ -61,7 +68,7 @@
             <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-800">
                 <div class="flex justify-between items-start">
                     <div>
-                        <p class="text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ __('Terpakai (Actual)') }}</p>
+                        <p class="text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ __('Terpakai (Aktual)') }}</p>
                         <p class="text-2xl font-bold mt-1 text-gray-900 dark:text-white">
                             {{ smartMoney($budgetSummary['used']) }}
                         </p>
@@ -87,7 +94,7 @@
             <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-800">
                 <div class="flex justify-between items-start">
                     <div>
-                        <p class="text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ __('Committed (PO)') }}</p>
+                        <p class="text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ __('Komitmen (PO / Non-PO)') }}</p>
                         <p class="text-2xl font-bold mt-1 text-gray-900 dark:text-white">
                             {{ smartMoney($budgetSummary['committed']) }}
                         </p>
@@ -118,6 +125,26 @@
                 <p class="mt-3 text-xs text-green-600 dark:text-green-400 font-medium">{{ __('Tersedia untuk digunakan') }}</p>
             </div>
         </div>
+
+        @if(isset($outflowBreakdown))
+            <div class="mt-4 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm dark:border-gray-700 dark:bg-gray-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-gray-600 dark:text-gray-300">
+                    <span class="font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ __('Sumber Pengeluaran Aktual') }}:</span>
+                    <span>{{ __('Invoice Dibayar') }}: <strong class="text-gray-900 dark:text-white">Rp {{ number_format($outflowBreakdown['invoice'] ?? 0, 0, ',', '.') }}</strong></span>
+                    <span>{{ __('Non-PO Terealisasi') }}: <strong class="text-gray-900 dark:text-white">Rp {{ number_format($outflowBreakdown['non_po'] ?? 0, 0, ',', '.') }}</strong></span>
+                    <span>{{ __('Top-Up BPD Tertaut') }}: <strong class="text-gray-900 dark:text-white">Rp {{ number_format($outflowBreakdown['bpd_topup'] ?? 0, 0, ',', '.') }}</strong></span>
+                    <span>{{ __('Total Tercatat') }}: <strong class="text-primary-700 dark:text-primary-400">Rp {{ number_format($trackedOutflowTotal ?? 0, 0, ',', '.') }}</strong></span>
+                </div>
+                @if(isset($reconciliationGap) && abs($reconciliationGap) >= 1)
+                    <div class="flex flex-wrap items-center gap-2 text-xs text-primary-700 dark:text-primary-300">
+                        <span>{{ __('Selisih saldo budget vs transaksi terlacak') }}: <strong>Rp {{ number_format($reconciliationGap, 0, ',', '.') }}</strong></span>
+                        @can('manage-budget')
+                            <a href="{{ route('finance.budgets.index') }}" class="font-semibold underline hover:text-primary-800 dark:hover:text-primary-200">{{ __('Rekonsiliasi') }}</a>
+                        @endcan
+                    </div>
+                @endif
+            </div>
+        @endif
     </section>
 
     {{-- SECTION 2: Charts & Invoice Stats --}}
@@ -248,10 +275,22 @@
                 </div>
             @endif
         </div>
-        @elseif(!empty($bpdOverview))
-        <div class="bg-white dark:bg-gray-800 rounded-xl p-5 border border-gray-200/80 dark:border-gray-700/80 shadow-soft">
+        @endif
+
+        @if(!empty($bpdOverview))
+        <div class="bg-white dark:bg-gray-800 rounded-xl p-5 border border-gray-200/80 dark:border-gray-700/80 shadow-soft {{ feature_active('module_loan') ? 'lg:col-span-2' : '' }}">
             <div class="flex items-center justify-between mb-4">
-                <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ __('Ringkasan Operasional BPD (HRD)') }}</h2>
+                <div>
+                    <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ __('Ringkasan Operasional BPD (HRD)') }}</h2>
+                    @if(!empty($bpdOverview['unlinked_topups_count']) && $bpdOverview['unlinked_topups_count'] > 0)
+                        <p class="text-xs text-primary-700 dark:text-primary-400 mt-0.5">
+                            {{ $bpdOverview['unlinked_topups_count'] }} {{ __('top-up BPD belum tertaut budget Finance') }}
+                            @can('manage-budget')
+                                &mdash; <a href="{{ route('finance.dashboard') }}" class="underline font-medium">{{ __('Tautkan di Dashboard Finance') }}</a>
+                            @endcan
+                        </p>
+                    @endif
+                </div>
                 @can('view-bpd-report')
                     <x-ui.button href="{{ route('reports.bpd.index') }}" variant="secondary" size="xs" icon="arrow-right">
                         {{ __('Detail BPD') }}
@@ -259,7 +298,7 @@
                 @endcan
             </div>
 
-            <div class="grid grid-cols-2 gap-4">
+            <div class="grid grid-cols-2 {{ feature_active('module_loan') ? 'lg:grid-cols-4' : '' }} gap-4">
                 <div class="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/40">
                     <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('Total Top-Up BPD') }}</p>
                     <p class="mt-1 text-lg font-bold text-gray-900 dark:text-white">{{ smartMoney($bpdOverview['total_topup']) }}</p>
@@ -285,13 +324,13 @@
     <div class="bg-white dark:bg-gray-800 rounded-xl p-5 border border-gray-200/80 dark:border-gray-700/80 shadow-soft mb-8">
         <h2 class="mb-5 text-lg font-semibold tracking-tight text-gray-900 dark:text-white">{{ __('Detail Pengeluaran Per Bulan') }}</h2>
 
-        <div class="overflow-hidden">
-            <table class="min-w-[1100px] w-full divide-y divide-gray-200/80 dark:divide-gray-700/80">
+        <div class="overflow-x-auto">
+            <table class="min-w-full w-full divide-y divide-gray-200/80 dark:divide-gray-700/80">
                 <thead class="bg-gray-50/80 dark:bg-gray-800">
                     <tr>
                         <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider rounded-l-lg">{{ __('Bulan') }}</th>
-                        <th scope="col" class="px-6 py-3 text-center text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">{{ __('Jumlah Invoice') }}</th>
-                        <th scope="col" class="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider rounded-r-lg">{{ __('Total Pembayaran') }}</th>
+                        <th scope="col" class="px-6 py-3 text-center text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">{{ __('Jumlah Transaksi') }}</th>
+                        <th scope="col" class="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider rounded-r-lg">{{ __('Total Pengeluaran Aktual') }}</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
@@ -305,15 +344,35 @@
                         @php
                             $grandTotal += $row->total;
                             $grandCount += $row->count;
+                            $invoiceCnt = (int) ($row->invoice_count ?? 0);
+                            $nonPoCnt = (int) ($row->non_po_count ?? 0);
+                            $bpdCnt = (int) ($row->bpd_count ?? 0);
                         @endphp
                         <tr class="hover:bg-primary-50/60 dark:hover:bg-gray-700/50 transition">
                             <td class="px-4 py-3 font-medium text-gray-900 dark:text-white">
                                 {{ $monthNames[$row->month] ?? 'Bulan ' . $row->month }}
                             </td>
                             <td class="px-4 py-3 text-center">
-                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
-                                    {{ $row->count }} {{ __('invoice') }}
-                                </span>
+                                <div class="inline-flex flex-wrap items-center justify-center gap-1.5">
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary-50 text-primary-700 border border-primary-200 dark:bg-primary-900/20 dark:text-primary-300 dark:border-primary-800">
+                                        {{ $row->count }} {{ __('transaksi') }}
+                                    </span>
+                                    @if($invoiceCnt > 0)
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200">
+                                            {{ $invoiceCnt }} {{ __('Invoice') }}
+                                        </span>
+                                    @endif
+                                    @if($nonPoCnt > 0)
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200">
+                                            {{ $nonPoCnt }} {{ __('Non-PO') }}
+                                        </span>
+                                    @endif
+                                    @if($bpdCnt > 0)
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200">
+                                            {{ $bpdCnt }} {{ __('BPD') }}
+                                        </span>
+                                    @endif
+                                </div>
                             </td>
                             <td class="px-4 py-3 text-right font-semibold text-gray-900 dark:text-white">
                                 Rp {{ number_format($row->total, 0, ',', '.') }}
@@ -322,7 +381,7 @@
                     @empty
                         <tr>
                             <td colspan="3" class="px-4 py-8 text-center text-gray-500 italic">
-                                {{ __('Belum ada data pembayaran di tahun') }} {{ $currentYear }}.
+                                {{ __('Belum ada data pengeluaran aktual di tahun') }} {{ $currentYear }}.
                             </td>
                         </tr>
                     @endforelse
@@ -331,7 +390,7 @@
                     <tfoot class="bg-gray-50 dark:bg-gray-700/50 font-semibold">
                         <tr>
                             <td class="px-4 py-3 text-gray-900 dark:text-white rounded-l-lg">{{ __('Total') }}</td>
-                            <td class="px-4 py-3 text-center text-gray-700 dark:text-gray-300">{{ $grandCount }} {{ __('invoice') }}</td>
+                            <td class="px-4 py-3 text-center text-gray-700 dark:text-gray-300">{{ $grandCount }} {{ __('transaksi') }}</td>
                             <td class="px-4 py-3 text-right text-gray-900 dark:text-white rounded-r-lg">
                                 Rp {{ number_format($grandTotal, 0, ',', '.') }}
                             </td>

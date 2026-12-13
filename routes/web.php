@@ -147,9 +147,12 @@ Route::middleware(['auth', 'verified', 'active', 'has_role'])->group(function ()
     Route::prefix('reports')->name('reports.')->middleware('can:view-reports')->group(function () {
         Route::get('/', [ReportController::class, 'index'])->name('index');
         Route::get('/documents', [ReportController::class, 'documents'])->name('documents');
-        Route::get('/finance', [ReportController::class, 'finance'])->name('finance');
         Route::get('/export', [ReportController::class, 'export'])->name('export')->middleware('can:export-reports');
     });
+
+    Route::get('/reports/finance', [ReportController::class, 'finance'])
+        ->name('reports.finance')
+        ->middleware(['feature:module_finance', 'permission:manage-budget|create-invoice|view-finance-documents|menu-executive-dashboard']);
 
     // BPD Reports (Dynamic - Feature & Permission isolated from Finance/General Reports)
     Route::prefix('reports/bpd')->name('reports.bpd.')->middleware(['feature:module_bpd', 'can:view-bpd-report'])->group(function () {
@@ -180,6 +183,8 @@ Route::middleware(['auth', 'verified', 'active', 'has_role'])->group(function ()
         Route::get('/', [FinanceDashboardController::class, 'index'])->name('dashboard');
 
         // Budgets
+        Route::post('/budgets/reconcile', [BudgetController::class, 'reconcile'])->name('budgets.reconcile')->middleware('can:manage-budget');
+        Route::patch('/bpd-topups/{topup}/budget', [BudgetController::class, 'linkBpdTopup'])->name('bpd-topups.link-budget')->middleware(['can:manage-budget', 'feature:module_bpd']);
         Route::resource('budgets', BudgetController::class)->middleware('can:manage-budget');
         Route::post('/documents/{document}/disburse', [DocumentController::class, 'disburseBudgetDocument'])
             ->name('documents.disburse')

@@ -13,10 +13,12 @@
                     {{ __('Budget') }}
                 </x-ui.button>
                 @endcan
-                <x-ui.button href="{{ route('reports.index') }}" variant="secondary" icon="document-chart-bar"
+                @if(auth()->user()->canAny(['manage-budget', 'create-invoice', 'view-finance-documents', 'menu-executive-dashboard']))
+                <x-ui.button href="{{ route('reports.finance') }}" variant="secondary" icon="document-chart-bar"
                     size="sm">
-                    {{ __('Laporan') }}
+                    {{ __('Laporan Keuangan') }}
                 </x-ui.button>
+                @endif
             </div>
         </div>
     </x-slot>
@@ -382,6 +384,91 @@
                     <p class="text-xl font-bold text-gray-700 dark:text-gray-200">{{ $bpdOverview['pending_docs_count'] }} <span class="text-xs font-normal text-gray-400">{{ __('Dokumen') }}</span></p>
                 </div>
             </div>
+
+            @if(!empty($bpdOverview['unlinked_topups_count']) && $bpdOverview['unlinked_topups_count'] > 0)
+                <div class="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wider text-gray-700 dark:text-gray-200">
+                                {{ __('Top-Up BPD Belum Tertaut Budget') }} ({{ $bpdOverview['unlinked_topups_count'] }})
+                            </p>
+                            <p class="text-xs text-gray-500 dark:text-gray-400">
+                                {{ __('Total belum tertaut') }}: Rp {{ number_format($bpdOverview['unlinked_topups_total'] ?? 0, 0, ',', '.') }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        @foreach($bpdOverview['unlinked_topups'] as $topup)
+                            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 px-3 py-2.5">
+                                <div class="min-w-0">
+                                    <p class="text-sm font-medium text-gray-900 dark:text-white truncate">{{ $topup->description }}</p>
+                                    <p class="text-xs text-gray-500 dark:text-gray-400">
+                                        {{ $topup->topup_date?->format('d M Y') ?? ($topup->period?->period_label ?? '-') }}
+                                        &middot; Rp {{ number_format((float) $topup->amount, 0, ',', '.') }}
+                                    </p>
+                                </div>
+
+                                @can('manage-budget')
+                                    @if(($availableBudgets ?? collect())->isNotEmpty())
+                                        <form method="POST" action="{{ route('finance.bpd-topups.link-budget', $topup) }}" class="flex flex-wrap items-center gap-2 shrink-0">
+                                            @csrf
+                                            @method('PATCH')
+                                            <select name="budget_id" required
+                                                    class="rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-2.5 py-1.5 text-xs text-gray-800 dark:text-gray-100 focus:border-primary-500 focus:ring-primary-500">
+                                                <option value="">{{ __('Pilih Budget...') }}</option>
+                                                @foreach($availableBudgets as $budgetOption)
+                                                    <option value="{{ $budgetOption->id }}">
+                                                        {{ $budgetOption->code }} - {{ $budgetOption->name }} ({{ $budgetOption->department ?? '-' }})
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                            <button type="submit"
+                                                    class="inline-flex items-center px-3 py-1.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs font-medium transition">
+                                                {{ __('Tautkan') }}
+                                            </button>
+                                        </form>
+                                    @else
+                                        <span class="text-xs text-gray-500 dark:text-gray-400">{{ __('Belum ada budget aktif untuk tahun ini.') }}</span>
+                                    @endif
+                                @endcan
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            @if(!empty($bpdOverview['linked_topups']) && $bpdOverview['linked_topups']->isNotEmpty())
+                <div class="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
+                    <p class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">
+                        {{ __('Top-Up BPD Tertaut Budget') }}
+                    </p>
+                    <div class="space-y-1.5">
+                        @foreach($bpdOverview['linked_topups'] as $linkedTopup)
+                            <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-xs">
+                                <div class="min-w-0">
+                                    <span class="font-medium text-gray-900 dark:text-white">{{ $linkedTopup->description }}</span>
+                                    <span class="text-gray-500 dark:text-gray-400">
+                                        &middot; {{ $linkedTopup->budget?->code ?? '-' }}
+                                        &middot; Rp {{ number_format((float) $linkedTopup->synced_budget_amount, 0, ',', '.') }}
+                                    </span>
+                                </div>
+                                @can('manage-budget')
+                                    <form method="POST" action="{{ route('finance.bpd-topups.link-budget', $linkedTopup) }}" class="shrink-0">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="hidden" name="budget_id" value="">
+                                        <button type="submit"
+                                                class="text-xs font-medium text-gray-600 hover:text-primary-700 dark:text-gray-300 dark:hover:text-primary-400 underline">
+                                            {{ __('Lepas Tautan') }}
+                                        </button>
+                                    </form>
+                                @endcan
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
         </x-ui.card>
     </section>
     @endif

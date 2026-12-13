@@ -242,13 +242,19 @@
         {{-- Reports - Dynamic via Permissions --}}
         @php
             $canViewGeneralReports = auth()->user()->can('view-reports');
+            $canViewFinanceReports = feature_active('module_finance') && auth()->user()->canAny(['manage-budget', 'create-invoice', 'view-finance-documents', 'menu-executive-dashboard']);
             $canViewBpdReport = feature_active('module_bpd') && auth()->user()->can('view-bpd-report');
         @endphp
-        @if($canViewGeneralReports || $canViewBpdReport)
+        @if($canViewGeneralReports || $canViewFinanceReports || $canViewBpdReport)
             <x-sidebar-section title="{{ __('Laporan') }}" :collapsed="$sidebarCollapsed ?? false">
+                @if($canViewFinanceReports)
+                    <x-sidebar-link :href="route('reports.finance')" :active="request()->routeIs('reports.finance')" icon="banknotes">
+                        {{ __('Laporan Keuangan') }}
+                    </x-sidebar-link>
+                @endif
                 @if($canViewGeneralReports)
-                    <x-sidebar-link :href="route('reports.index')" :active="request()->routeIs('reports.*') && !request()->routeIs('reports.bpd.*')" icon="chart-bar">
-                        {{ __('Laporan') }}
+                    <x-sidebar-link :href="route('reports.index')" :active="request()->routeIs('reports.index') || request()->routeIs('reports.documents')" icon="chart-bar">
+                        {{ $canViewFinanceReports ? __('Laporan Dokumen') : __('Laporan') }}
                     </x-sidebar-link>
                 @endif
                 @if($canViewBpdReport)

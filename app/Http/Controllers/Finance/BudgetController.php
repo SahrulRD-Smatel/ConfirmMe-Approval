@@ -3,8 +3,14 @@
 namespace App\Http\Controllers\Finance;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
+use App\Models\BpdTopup;
 use App\Models\Budget;
+use App\Services\BpdReportService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
 
 class BudgetController extends Controller
 {
@@ -33,7 +39,85 @@ class BudgetController extends Controller
         $availableBudget = max(0, $totalBudget - $usedBudget - $committedBudget);
         $activeBudgets = Budget::where('is_active', true)->count();
 
-        return view('finance.budgets.index', compact('budgets', 'totalBudget', 'usedBudget', 'availableBudget', 'activeBudgets'));
+        return view('finance.budgets.index', compact(
+            'budgets',
+            'totalBudget',
+            'committedBudget',
+            'usedBudget',
+            'availableBudget',
+            'activeBudgets'
+        ));
+    }
+
+    /**
+     * Recalculate committed_budget and used_amount across all budgets from actual transactions.
+     */
+    public function reconcile()
+    {
+        $summary = Budget::reconcileAll(true);
+
+        if ($summary['updated_count'] > 0) {
+            AuditLog::log('updated', null, [], [
+                '_target' => __('Rekonsiliasi Saldo Budget Finance'),
+                'updated_count' => $summary['updated_count'],
+            ]);
+        }
+
+        return redirect()->route('finance.budgets.index')
+            ->with('success', __('Rekonsiliasi saldo selesai. :count budget diperbarui.', ['count' => $summary['updated_count']]));
+    }
+
+    /**
+     * Link or unlink a HRD BPD Top-Up to a Finance Budget from the Finance module.
+     */
+    public function linkBpdTopup(Request $request, BpdTopup $topup)
+    {
+        if (!Schema::hasTable('bpd_topups') || !Schema::hasColumn('bpd_topups', 'budget_id')) {
+            return back()->with('error', __('Skema sinkronisasi top-up BPD belum tersedia.'));
+        }
+
+        $validated = $request->validate([
+            'budget_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('budgets', 'id')->whereNull('deleted_at')->where('is_active', true),
+            ],
+        ]);
+
+        $newBudgetId = !empty($validated['budget_id']) ? (int) $validated['budget_id'] : null;
+        $oldBudgetId = $topup->budget_id ? (int) $topup->budget_id : null;
+        $oldSyncedAmount = (float) ($topup->synced_budget_amount ?? 0);
+
+        $before = [
+            'budget_id' => $oldBudgetId,
+            'synced_budget_amount' => $oldSyncedAmount,
+        ];
+
+        $bpdService = app(BpdReportService::class);
+
+        DB::transaction(function () use ($topup, $oldBudgetId, $oldSyncedAmount, $newBudgetId, $bpdService) {
+            $syncedAmount = $bpdService->syncTopupToBudget(
+                $oldBudgetId,
+                $oldSyncedAmount,
+                $newBudgetId,
+                (float) $topup->amount
+            );
+
+            $topup->update([
+                'budget_id' => $newBudgetId,
+                'synced_budget_amount' => $syncedAmount,
+            ]);
+        });
+
+        $topup->refresh();
+        AuditLog::logChanges('updated', $topup, $before, [
+            'budget_id' => $topup->budget_id,
+            'synced_budget_amount' => (float) ($topup->synced_budget_amount ?? 0),
+        ], ['_target' => $topup->description]);
+
+        return back()->with('success', $newBudgetId
+            ? __('Top-up BPD berhasil ditautkan ke budget Finance.')
+            : __('Tautan budget Finance pada top-up BPD dilepaskan.'));
     }
 
     /**
@@ -116,10 +200,15 @@ class BudgetController extends Controller
      */
     public function destroy(Budget $budget)
     {
-        // Guard: cek apakah budget masih ada dana terpakai/terikat
+        // Guard: cek apakah budget masih ada dana terpakai/terikat atau tertaut BPD
         if ($budget->used_amount > 0 || $budget->committed_budget > 0) {
             return redirect()->route('finance.budgets.index')
                 ->with('error', 'Budget tidak dapat dihapus karena masih memiliki dana terpakai atau terikat. Nonaktifkan saja jika tidak digunakan lagi.');
+        }
+
+        if (Schema::hasTable('bpd_topups') && Schema::hasColumn('bpd_topups', 'budget_id') && BpdTopup::where('budget_id', $budget->id)->exists()) {
+            return redirect()->route('finance.budgets.index')
+                ->with('error', __('Budget tidak dapat dihapus karena masih tertaut dengan catatan top-up BPD.'));
         }
 
         $budget->delete();

@@ -1128,11 +1128,26 @@ class BpdReportService
         $pendingDocsCount = $this->getPendingBpdDocuments()->count();
 
         $syncedTopupsTotal = 0.0;
+        $unlinkedTopups = collect();
+        $unlinkedTopupsCount = 0;
+        $unlinkedTopupsTotal = 0.0;
+        $linkedTopups = collect();
+
         if (Schema::hasTable('bpd_topups') && Schema::hasColumn('bpd_topups', 'synced_budget_amount')) {
-            $syncedTopupsTotal = (float) BpdTopup::query()
+            $yearTopups = BpdTopup::with(['period', 'budget'])
                 ->whereHas('period', fn ($q) => $q->where('year', $year))
-                ->whereNotNull('budget_id')
-                ->sum('synced_budget_amount');
+                ->orderByDesc('topup_date')
+                ->orderByDesc('id')
+                ->get();
+
+            $linked = $yearTopups->filter(fn (BpdTopup $t) => !empty($t->budget_id));
+            $unlinked = $yearTopups->filter(fn (BpdTopup $t) => empty($t->budget_id));
+
+            $syncedTopupsTotal = (float) $linked->sum('synced_budget_amount');
+            $unlinkedTopupsCount = $unlinked->count();
+            $unlinkedTopupsTotal = (float) $unlinked->sum('amount');
+            $unlinkedTopups = $unlinked->take(5)->values();
+            $linkedTopups = $linked->take(5)->values();
         }
 
         return [
@@ -1147,6 +1162,10 @@ class BpdReportService
             'latest_period_status' => $latestPeriod?->status,
             'pending_docs_count' => $pendingDocsCount,
             'synced_topups_total' => round($syncedTopupsTotal, 2),
+            'unlinked_topups_count' => $unlinkedTopupsCount,
+            'unlinked_topups_total' => round($unlinkedTopupsTotal, 2),
+            'unlinked_topups' => $unlinkedTopups,
+            'linked_topups' => $linkedTopups,
         ];
     }
 }

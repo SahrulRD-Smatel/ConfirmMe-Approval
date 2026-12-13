@@ -265,8 +265,9 @@ class InvoiceController extends Controller
                 ]);
 
                 // Update document status
-                if ($invoice->document) {
-                    $invoice->document->update(['status' => 'paid']);
+                $linkedDoc = $invoice->document ?? $invoice->purchaseOrder?->document;
+                if ($linkedDoc) {
+                    $linkedDoc->update(['status' => 'paid']);
                 }
 
                 // Update budget: move from committed to used
@@ -288,8 +289,9 @@ class InvoiceController extends Controller
             $this->updateBudgetOnPayment($invoice, $paymentAmount);
 
             // Update document status if fully paid
-            if ($invoice->isFullyPaid() && $invoice->document) {
-                $invoice->document->update(['status' => 'paid']);
+            $linkedDoc = $invoice->document ?? $invoice->purchaseOrder?->document;
+            if ($invoice->isFullyPaid() && $linkedDoc) {
+                $linkedDoc->update(['status' => 'paid']);
             }
 
             return back()->with('success', 'Pembayaran berhasil dicatat!');
@@ -332,8 +334,9 @@ class InvoiceController extends Controller
             ]);
 
             // Revert budget changes if there was budget impact
-            if ($invoice->document) {
-                $budget = Budget::resolveForDocument($invoice->document);
+            $linkedDoc = $invoice->document ?? $invoice->purchaseOrder?->document;
+            if ($linkedDoc) {
+                $budget = Budget::resolveForDocument($linkedDoc);
 
                 if ($budget) {
                     // Revert used_amount (jika ada partial payment sebelumnya)
@@ -343,7 +346,7 @@ class InvoiceController extends Controller
 
                     // Only restore/revert committed_budget when this invoice actually drew from a committed budget (PO/budget_commit)
                     $hadBudgetCommitment = $invoice->purchase_order_id !== null
-                        || $invoice->document->isBudgetCommittedType();
+                        || $linkedDoc->isBudgetCommittedType();
                     if ($hadBudgetCommitment) {
                         $outstandingBeforeCancel = $invoice->total_amount - $previousPaidAmount;
                         if ($outstandingBeforeCancel > 0) {
@@ -353,7 +356,7 @@ class InvoiceController extends Controller
                 }
 
                 // Reset document status back to approved
-                $invoice->document->update(['status' => 'approved']);
+                $linkedDoc->update(['status' => 'approved']);
             }
 
             return back()->with('success', 'Invoice berhasil dibatalkan.');
@@ -366,11 +369,12 @@ class InvoiceController extends Controller
      */
     protected function updateBudgetOnPayment(Invoice $invoice, float $amount): void
     {
-        if (!$invoice->document || $amount <= 0) {
+        $linkedDoc = $invoice->document ?? $invoice->purchaseOrder?->document;
+        if (!$linkedDoc || $amount <= 0) {
             return;
         }
 
-        $budget = Budget::resolveForDocument($invoice->document);
+        $budget = Budget::resolveForDocument($linkedDoc);
 
         if ($budget) {
             // Increment used_budget (money spent)
@@ -379,7 +383,7 @@ class InvoiceController extends Controller
             // Release committed_budget ONLY if this document previously committed budget (PO / budget_commit),
             // never eroding unrelated documents' committed_budget on direct non-PO invoices.
             $hasPriorCommitment = $invoice->purchase_order_id !== null
-                || $invoice->document->isBudgetCommittedType();
+                || $linkedDoc->isBudgetCommittedType();
 
             if ($hasPriorCommitment) {
                 $currentCommitted = (float) ($budget->committed_budget ?? 0);

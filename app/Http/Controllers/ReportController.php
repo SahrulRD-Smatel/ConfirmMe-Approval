@@ -119,7 +119,7 @@ class ReportController extends Controller
      */
     public function finance(Request $request)
     {
-        $currentYear = $request->get('year', now()->year);
+        $currentYear = (int) $request->get('year', now()->year);
 
         // Budget summary (from Budget model — same source as Finance Dashboard)
         $budgets = \App\Models\Budget::where('fiscal_year', $currentYear)->get();
@@ -130,30 +130,60 @@ class ReportController extends Controller
             'remaining' => max(0, $budgets->sum('total_amount') - $budgets->sum('used_amount') - $budgets->sum('committed_budget')),
         ];
 
-        // Invoice stats (from Invoice model — actual payment data)
+        // Unified actual budget outflows for current year (Invoices paid/partial, Non-PO paid, BPD linked top-ups)
+        $outflows = \App\Models\Budget::collectActualOutflowsForYear($currentYear);
+        $paidTotalFromInvoices = collect($outflows)
+            ->where('source', 'invoice')
+            ->sum('amount');
+
+        $outflowBreakdown = [
+            'invoice' => round((float) $paidTotalFromInvoices, 2),
+            'non_po' => round((float) collect($outflows)->where('source', 'non_po')->sum('amount'), 2),
+            'bpd_topup' => round((float) collect($outflows)->where('source', 'bpd_topup')->sum('amount'), 2),
+        ];
+        $trackedOutflowTotal = round(
+            $outflowBreakdown['invoice'] + $outflowBreakdown['non_po'] + $outflowBreakdown['bpd_topup'],
+            2
+        );
+        $reconciliationGap = round((float) $budgetSummary['used'] - $trackedOutflowTotal, 2);
+
+        // Invoice stats (actual paid/partial cash + open balances)
         $invoiceStats = [
-            'paid_total' => \App\Models\Invoice::where('status', 'paid')
-                ->whereYear('paid_at', $currentYear)
-                ->sum('total_amount'),
-            'outstanding_total' => \App\Models\Invoice::whereNotIn('status', ['paid', 'cancelled'])
-                ->sum('total_amount') - \App\Models\Invoice::whereNotIn('status', ['paid', 'cancelled'])
-                ->sum('paid_amount'),
+            'paid_total' => $paidTotalFromInvoices,
+            'outstanding_total' => max(0.0, (float) \App\Models\Invoice::whereNotIn('status', ['paid', 'cancelled'])
+                ->sum('total_amount') - (float) \App\Models\Invoice::whereNotIn('status', ['paid', 'cancelled'])
+                ->sum('paid_amount')),
             'overdue_count' => \App\Models\Invoice::whereNotIn('status', ['paid', 'cancelled'])
                 ->where('due_date', '<', now())
                 ->count(),
         ];
 
-        // Monthly spending data (from Invoice paid_at — driver-portable for MySQL & SQLite)
-        $monthExpr = DB::connection()->getDriverName() === 'sqlite'
-            ? "CAST(strftime('%m', paid_at) AS INTEGER)"
-            : 'MONTH(paid_at)';
-
-        $monthlyData = \App\Models\Invoice::where('status', 'paid')
-            ->whereYear('paid_at', $currentYear)
-            ->selectRaw("{$monthExpr} as month, COUNT(*) as count, SUM(total_amount) as total")
-            ->groupBy(DB::raw($monthExpr))
-            ->orderBy(DB::raw($monthExpr))
-            ->get();
+        // Monthly spending data unified across all actual outflow sources
+        $monthlyBuckets = [];
+        foreach ($outflows as $event) {
+            $m = (int) $event['month'];
+            if (!isset($monthlyBuckets[$m])) {
+                $monthlyBuckets[$m] = [
+                    'month' => $m,
+                    'count' => 0,
+                    'total' => 0.0,
+                    'invoice_count' => 0,
+                    'non_po_count' => 0,
+                    'bpd_count' => 0,
+                ];
+            }
+            $monthlyBuckets[$m]['count']++;
+            $monthlyBuckets[$m]['total'] = round($monthlyBuckets[$m]['total'] + $event['amount'], 2);
+            if ($event['source'] === 'invoice') {
+                $monthlyBuckets[$m]['invoice_count']++;
+            } elseif ($event['source'] === 'non_po') {
+                $monthlyBuckets[$m]['non_po_count']++;
+            } elseif ($event['source'] === 'bpd_topup') {
+                $monthlyBuckets[$m]['bpd_count']++;
+            }
+        }
+        ksort($monthlyBuckets);
+        $monthlyData = collect($monthlyBuckets)->map(fn (array $row) => (object) $row)->values();
 
         // Loan stats
         $loanStats = [
@@ -166,10 +196,21 @@ class ReportController extends Controller
 
         // Read-only BPD cashflow overview when module_bpd is active
         $bpdOverview = (function_exists('feature_active') && feature_active('module_bpd') && Schema::hasTable('bpd_periods'))
-            ? app(BpdReportService::class)->buildFinanceOverviewPayload((int) $currentYear)
+            ? app(BpdReportService::class)->buildFinanceOverviewPayload($currentYear)
             : null;
 
-        return view('reports.finance', compact('budgetSummary', 'invoiceStats', 'monthlyData', 'loanStats', 'budgetUsage', 'currentYear', 'bpdOverview'));
+        return view('reports.finance', compact(
+            'budgetSummary',
+            'invoiceStats',
+            'monthlyData',
+            'outflowBreakdown',
+            'trackedOutflowTotal',
+            'reconciliationGap',
+            'loanStats',
+            'budgetUsage',
+            'currentYear',
+            'bpdOverview'
+        ));
     }
 
     /**

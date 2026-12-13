@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -341,5 +342,305 @@ class Budget extends Model
     public function getFormattedAvailableAttribute(): string
     {
         return 'Rp ' . number_format($this->available_amount, 0, ',', '.');
+    }
+
+    /**
+     * Resolve template codes configured with budget_commit finance sync mode.
+     *
+     * @return array<int, string>
+     */
+    public static function getBudgetCommitTemplateCodes(): array
+    {
+        if (!Schema::hasTable('document_templates')) {
+            return [];
+        }
+
+        return DocumentTemplate::withTrashed()
+            ->get(['code', 'fields'])
+            ->filter(fn (DocumentTemplate $tpl) => $tpl->getFinanceSyncMode() === 'budget_commit')
+            ->pluck('code')
+            ->filter()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Calculate expected used_amount for a budget from paid/partial invoices,
+     * realized non-PO budget_commit documents, and synced BPD top-ups.
+     */
+    public static function calculateReconciledUsedAmount(self $budget): float
+    {
+        $totalUsed = 0.0;
+
+        if (Schema::hasTable('invoices')) {
+            $invoices = Invoice::with(['document', 'purchaseOrder.document'])
+                ->where('status', '!=', 'cancelled')
+                ->where(function ($q) {
+                    $q->where('paid_amount', '>', 0)->orWhere('status', 'paid');
+                })
+                ->where(function ($q) {
+                    $q->whereHas('document')->orWhereHas('purchaseOrder.document');
+                })
+                ->get();
+
+            foreach ($invoices as $invoice) {
+                $doc = $invoice->document ?? $invoice->purchaseOrder?->document;
+                if (!$doc) {
+                    continue;
+                }
+
+                $fiscalYear = (int) ($doc->approved_at?->year ?? $invoice->paid_at?->year ?? $invoice->created_at?->year ?? $budget->fiscal_year);
+                $resolvedBudget = self::resolveForDocument($doc, $fiscalYear);
+                if (!$resolvedBudget || $resolvedBudget->id !== $budget->id) {
+                    continue;
+                }
+
+                if ($invoice->status === 'paid') {
+                    $paid = (float) ($invoice->paid_amount > 0 ? $invoice->paid_amount : $invoice->total_amount);
+                } else {
+                    $paid = (float) $invoice->paid_amount;
+                }
+
+                $totalUsed += max(0.0, $paid);
+            }
+        }
+
+        $budgetCommitCodes = self::getBudgetCommitTemplateCodes();
+        if (!empty($budgetCommitCodes) && Schema::hasTable('documents')) {
+            $paidOnlyDocs = Document::where('approval_type', 'only')
+                ->whereIn('template', $budgetCommitCodes)
+                ->where('status', 'paid')
+                ->get();
+
+            foreach ($paidOnlyDocs as $doc) {
+                $fiscalYear = (int) ($doc->approved_at?->year ?? $doc->created_at?->year ?? $budget->fiscal_year);
+                $resolvedBudget = self::resolveForDocument($doc, $fiscalYear);
+                if ($resolvedBudget && $resolvedBudget->id === $budget->id) {
+                    $totalUsed += max(0.0, (float) ($doc->approved_budget ?: $doc->estimated_budget ?: 0));
+                }
+            }
+        }
+
+        if (Schema::hasTable('bpd_topups') && Schema::hasColumn('bpd_topups', 'budget_id')) {
+            $bpdSynced = (float) BpdTopup::where('budget_id', $budget->id)
+                ->sum('synced_budget_amount');
+            $totalUsed += max(0.0, $bpdSynced);
+        }
+
+        return round($totalUsed, 2);
+    }
+
+    /**
+     * Calculate expected committed_budget for a budget from approved PO/non-PO commitments.
+     */
+    public static function calculateReconciledCommittedAmount(self $budget): float
+    {
+        $totalCommitted = 0.0;
+
+        if (Schema::hasTable('documents')) {
+            $poDocs = Document::with(['purchaseOrder.invoices'])
+                ->whereIn('approval_type', ['po', 'po_internal'])
+                ->whereIn('status', ['approved', 'completed'])
+                ->get();
+
+            foreach ($poDocs as $doc) {
+                $fiscalYear = (int) ($doc->approved_at?->year ?? $doc->created_at?->year ?? $budget->fiscal_year);
+                $resolvedBudget = self::resolveForDocument($doc, $fiscalYear);
+                if (!$resolvedBudget || $resolvedBudget->id !== $budget->id) {
+                    continue;
+                }
+
+                /** @var \App\Models\PurchaseOrder|null $po */
+                $po = $doc->purchaseOrder;
+                if (!$po || $po->status === 'draft') {
+                    $paidOnDoc = Schema::hasTable('invoices')
+                        ? Invoice::where('document_id', $doc->id)
+                            ->where('status', '!=', 'cancelled')
+                            ->sum('paid_amount')
+                        : 0;
+                    $totalCommitted += max(0.0, (float) ($doc->approved_budget ?? 0) - (float) $paidOnDoc);
+                } elseif ($po->status === 'issued') {
+                    $totalCommitted += max(0.0, (float) $po->total_amount);
+                } elseif ($po->status === 'completed') {
+                    $unpaid = $po->invoices
+                        ->whereNotIn('status', ['paid', 'cancelled'])
+                        ->sum(fn ($inv) => max(0.0, (float) $inv->total_amount - (float) $inv->paid_amount));
+                    $totalCommitted += $unpaid;
+                }
+            }
+
+            $budgetCommitCodes = self::getBudgetCommitTemplateCodes();
+            if (!empty($budgetCommitCodes)) {
+                $approvedOnlyDocs = Document::where('approval_type', 'only')
+                    ->whereIn('template', $budgetCommitCodes)
+                    ->where('status', 'approved')
+                    ->get();
+
+                foreach ($approvedOnlyDocs as $doc) {
+                    $fiscalYear = (int) ($doc->approved_at?->year ?? $doc->created_at?->year ?? $budget->fiscal_year);
+                    $resolvedBudget = self::resolveForDocument($doc, $fiscalYear);
+                    if ($resolvedBudget && $resolvedBudget->id === $budget->id) {
+                        $totalCommitted += max(0.0, (float) ($doc->approved_budget ?: $doc->estimated_budget ?: 0));
+                    }
+                }
+            }
+        }
+
+        return round($totalCommitted, 2);
+    }
+
+    /**
+     * Reconcile committed_budget and used_amount across all budgets.
+     *
+     * @return array{results: array<int, array<string, mixed>>, updated_count: int}
+     */
+    public static function reconcileAll(bool $apply = false): array
+    {
+        $budgets = self::orderBy('fiscal_year')->orderBy('department')->get();
+        $results = [];
+        $updatedCount = 0;
+
+        foreach ($budgets as $budget) {
+            if (empty($budget->department)) {
+                continue;
+            }
+
+            $expectedUsed = self::calculateReconciledUsedAmount($budget);
+            $expectedCommitted = self::calculateReconciledCommittedAmount($budget);
+
+            $oldUsed = round((float) $budget->used_amount, 2);
+            $oldCommitted = round((float) $budget->committed_budget, 2);
+            $changed = abs($oldCommitted - $expectedCommitted) >= 0.01 || abs($oldUsed - $expectedUsed) >= 0.01;
+
+            if ($apply && $changed) {
+                DB::transaction(function () use ($budget, $expectedCommitted, $expectedUsed) {
+                    $budget->update([
+                        'committed_budget' => $expectedCommitted,
+                        'used_amount' => $expectedUsed,
+                    ]);
+                });
+                $updatedCount++;
+            }
+
+            $results[] = [
+                'budget' => $budget,
+                'old_committed' => $oldCommitted,
+                'new_committed' => $expectedCommitted,
+                'old_used' => $oldUsed,
+                'new_used' => $expectedUsed,
+                'changed' => $changed,
+            ];
+        }
+
+        return [
+            'results' => $results,
+            'updated_count' => $updatedCount,
+        ];
+    }
+
+    /**
+     * Collect normalized actual budget outflows for a fiscal year across Invoices,
+     * realized non-PO budget_commit documents, and synced BPD top-ups.
+     *
+     * @return array<int, array{source: string, month: int, department: ?string, amount: float}>
+     */
+    public static function collectActualOutflowsForYear(int $year): array
+    {
+        $events = [];
+
+        if (Schema::hasTable('invoices')) {
+            $invoices = Invoice::with(['document', 'purchaseOrder.document'])
+                ->where('status', '!=', 'cancelled')
+                ->where(function ($q) {
+                    $q->where('paid_amount', '>', 0)->orWhere('status', 'paid');
+                })
+                ->get();
+
+            foreach ($invoices as $invoice) {
+                $paid = (float) ($invoice->paid_amount > 0
+                    ? $invoice->paid_amount
+                    : ($invoice->status === 'paid' ? $invoice->total_amount : 0));
+                if ($paid <= 0) {
+                    continue;
+                }
+
+                $date = $invoice->paid_at ?? $invoice->updated_at ?? $invoice->invoice_date ?? $invoice->created_at;
+                $dt = $date instanceof Carbon ? $date : ($date ? Carbon::parse($date) : null);
+                if (!$dt || (int) $dt->year !== $year) {
+                    continue;
+                }
+
+                $doc = $invoice->document ?? $invoice->purchaseOrder?->document;
+                $dept = $doc ? (self::resolveForDocument($doc, $year)?->department ?? $doc->department) : null;
+
+                $events[] = [
+                    'source' => 'invoice',
+                    'month' => (int) $dt->month,
+                    'department' => $dept ? trim((string) $dept) : null,
+                    'amount' => round($paid, 2),
+                ];
+            }
+        }
+
+        $budgetCommitCodes = self::getBudgetCommitTemplateCodes();
+        if (!empty($budgetCommitCodes) && Schema::hasTable('documents')) {
+            $paidDocs = Document::where('approval_type', 'only')
+                ->whereIn('template', $budgetCommitCodes)
+                ->where('status', 'paid')
+                ->get();
+
+            foreach ($paidDocs as $doc) {
+                $amt = max(0.0, (float) ($doc->approved_budget ?: $doc->estimated_budget ?: 0));
+                if ($amt <= 0) {
+                    continue;
+                }
+
+                $date = $doc->completed_at ?? $doc->approved_at ?? $doc->updated_at ?? $doc->created_at;
+                $dt = $date instanceof Carbon ? $date : ($date ? Carbon::parse($date) : null);
+                if (!$dt || (int) $dt->year !== $year) {
+                    continue;
+                }
+
+                $dept = self::resolveForDocument($doc, $year)?->department ?? $doc->department;
+
+                $events[] = [
+                    'source' => 'non_po',
+                    'month' => (int) $dt->month,
+                    'department' => $dept ? trim((string) $dept) : null,
+                    'amount' => round($amt, 2),
+                ];
+            }
+        }
+
+        if (Schema::hasTable('bpd_topups') && Schema::hasColumn('bpd_topups', 'budget_id') && Schema::hasColumn('bpd_topups', 'synced_budget_amount')) {
+            $topups = BpdTopup::with('budget')
+                ->whereNotNull('budget_id')
+                ->where('synced_budget_amount', '>', 0)
+                ->get();
+
+            foreach ($topups as $topup) {
+                $amt = (float) $topup->synced_budget_amount;
+                if ($amt <= 0) {
+                    continue;
+                }
+
+                $date = $topup->topup_date ?? $topup->created_at;
+                $dt = $date instanceof Carbon ? $date : ($date ? Carbon::parse($date) : null);
+                if (!$dt || (int) $dt->year !== $year) {
+                    continue;
+                }
+
+                $dept = $topup->budget?->department;
+
+                $events[] = [
+                    'source' => 'bpd_topup',
+                    'month' => (int) $dt->month,
+                    'department' => $dept ? trim((string) $dept) : null,
+                    'amount' => round($amt, 2),
+                ];
+            }
+        }
+
+        return $events;
     }
 }

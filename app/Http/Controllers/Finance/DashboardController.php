@@ -38,6 +38,15 @@ class DashboardController extends Controller
 
         // Budgets for monitoring panel
         $budgets = Budget::where('fiscal_year', $currentYear)->get();
+        $availableBudgets = Budget::active()
+            ->orderByDesc('fiscal_year')
+            ->orderBy('department')
+            ->get(['id', 'code', 'name', 'department', 'fiscal_year']);
+
+        // Read-only BPD overview when module_bpd is active (computed before alerts so deficit alerts work)
+        $bpdOverview = (function_exists('feature_active') && feature_active('module_bpd'))
+            ? $this->bpdService->buildFinanceOverviewPayload($currentYear)
+            : null;
 
         // Chart Data
         $budgetChartData = $this->getBudgetChartData($currentYear);
@@ -48,7 +57,7 @@ class DashboardController extends Controller
         $approvalQueue = $this->getApprovalQueue();
 
         // Alerts
-        $alerts = $this->getAlerts($budgets);
+        $alerts = $this->getAlerts($budgets, $bpdOverview);
 
         // Outstanding Invoices
         $outstandingInvoices = Invoice::with(['document', 'purchaseOrder'])
@@ -112,15 +121,13 @@ class DashboardController extends Controller
             }
         }
 
-        // Read-only BPD overview when module_bpd is active
-        $bpdOverview = (function_exists('feature_active') && feature_active('module_bpd'))
-            ? $this->bpdService->buildFinanceOverviewPayload($currentYear)
-            : null;
+        // Read-only BPD overview already prepared above
 
         return view('finance.dashboard', compact(
             'documentStats',
             'budgetKPIs',
             'budgets',
+            'availableBudgets',
             'budgetChartData',
             'cashFlowData',
             'distributionData',
@@ -200,60 +207,67 @@ class DashboardController extends Controller
     }
 
     /**
-     * Get cash flow forecast data (monthly trend)
+     * Get cash flow forecast data (monthly trend across PO commitments, Invoices, Non-PO, and synced BPD top-ups)
      */
     protected function getCashFlowData(int $year): array
     {
         $months = [];
         $committed = [];
-        $used = [];
+        $used = array_fill(0, 12, 0.0);
+
+        $budgetCommitCodes = Budget::getBudgetCommitTemplateCodes();
 
         for ($i = 1; $i <= 12; $i++) {
             $months[] = Carbon::create($year, $i, 1)->format('M');
 
-            // Get committed (PO issued) in this month
-            $committed[] = PurchaseOrder::whereYear('created_at', $year)
+            $poCommitted = (float) PurchaseOrder::whereYear('created_at', $year)
                 ->whereMonth('created_at', $i)
                 ->where('status', 'issued')
                 ->sum('total_amount');
 
-            // Get used (Invoice paid) in this month
-            $used[] = Invoice::whereYear('paid_at', $year)
-                ->whereMonth('paid_at', $i)
-                ->where('status', 'paid')
-                ->sum('total_amount');
+            $nonPoCommitted = !empty($budgetCommitCodes)
+                ? (float) Document::where('approval_type', 'only')
+                    ->whereIn('template', $budgetCommitCodes)
+                    ->where('status', 'approved')
+                    ->whereYear('approved_at', $year)
+                    ->whereMonth('approved_at', $i)
+                    ->sum('approved_budget')
+                : 0.0;
+
+            $committed[] = round($poCommitted + $nonPoCommitted, 2);
+        }
+
+        foreach (Budget::collectActualOutflowsForYear($year) as $event) {
+            $idx = $event['month'] - 1;
+            if (isset($used[$idx])) {
+                $used[$idx] = round($used[$idx] + $event['amount'], 2);
+            }
         }
 
         return [
             'labels' => $months,
-            'committed' => array_map(fn($v) => (float) $v, $committed),
-            'used' => array_map(fn($v) => (float) $v, $used),
+            'committed' => $committed,
+            'used' => $used,
         ];
     }
 
     /**
-     * Get distribution data (by department for active fiscal year)
+     * Get distribution data (by department across all actual budget outflows in the fiscal year)
      */
     protected function getDistributionData(int $year): array
     {
-        $data = Invoice::where('invoices.status', 'paid')
-            ->where(function ($q) use ($year) {
-                $q->whereYear('invoices.paid_at', $year)
-                    ->orWhere(function ($q2) use ($year) {
-                        $q2->whereNull('invoices.paid_at')
-                            ->whereYear('invoices.created_at', $year);
-                    });
-            })
-            ->join('documents', 'invoices.document_id', '=', 'documents.id')
-            ->whereNotNull('documents.department')
-            ->where('documents.department', '!=', '')
-            ->selectRaw('documents.department, SUM(invoices.total_amount) as total')
-            ->groupBy('documents.department')
-            ->get();
+        $byDept = [];
+        foreach (Budget::collectActualOutflowsForYear($year) as $event) {
+            $dept = $event['department'];
+            if (empty($dept)) {
+                continue;
+            }
+            $byDept[$dept] = round(($byDept[$dept] ?? 0.0) + $event['amount'], 2);
+        }
 
         return [
-            'labels' => $data->pluck('department')->toArray(),
-            'values' => $data->pluck('total')->map(fn($v) => (float) $v)->toArray(),
+            'labels' => array_keys($byDept),
+            'values' => array_values($byDept),
         ];
     }
 
@@ -279,8 +293,10 @@ class DashboardController extends Controller
 
     /**
      * Get alerts and high-risk items
+     *
+     * @param  array<string, mixed>|null  $bpdOverview
      */
-    protected function getAlerts($budgets): array
+    protected function getAlerts($budgets, ?array $bpdOverview = null): array
     {
         $alerts = [];
 
@@ -365,6 +381,18 @@ class DashboardController extends Controller
                 'type' => 'danger',
                 'icon' => 'clock',
                 'message' => "{$overdueCount} invoice melewati jatuh tempo!",
+            ];
+        }
+
+        // BPD negative closing balance alert
+        if ($bpdOverview !== null && (float) ($bpdOverview['closing_balance'] ?? 0) < 0) {
+            $alerts[] = [
+                'type' => 'danger',
+                'icon' => 'exclamation-triangle',
+                'message' => __('Saldo kas BPD HRD (:year) minus Rp :amt — tinjau kebutuhan penambahan dana atau penautan anggaran.', [
+                    'year' => $bpdOverview['year'] ?? date('Y'),
+                    'amt' => number_format(abs((float) $bpdOverview['closing_balance']), 0, ',', '.'),
+                ]),
             ];
         }
 
