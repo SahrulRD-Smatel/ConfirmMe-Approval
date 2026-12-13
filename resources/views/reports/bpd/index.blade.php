@@ -867,7 +867,8 @@
         {{-- ===================== MODALS (Hanya untuk manage-bpd-report) ===================== --}}
         @if($canManageBpd)
             {{-- Modal 1: Saldo Awal Manual & Catatan Periode --}}
-            <div x-show="showPeriodModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/70 p-4" @click.self="showPeriodModal = false">
+            <template x-teleport="body">
+            <div x-show="showPeriodModal" x-cloak class="fixed inset-0 z-[9998] flex items-center justify-center bg-gray-950/75 p-4" @click.self="showPeriodModal = false">
                 <div class="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-lg dark:border-gray-700 dark:bg-gray-900" @click.stop>
                     <div class="mb-4 flex items-center justify-between border-b border-gray-200 pb-3 dark:border-gray-700">
                         <h3 class="text-base font-bold text-gray-900 dark:text-white">{{ __('Pengaturan Saldo Awal — :period', ['period' => $monthly['period_label']]) }}</h3>
@@ -910,9 +911,11 @@
                     </form>
                 </div>
             </div>
+            </template>
 
             {{-- Modal 2: Tambah / Edit Top-Up --}}
-            <div x-show="showTopupModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/70 p-4" @click.self="showTopupModal = false">
+            <template x-teleport="body">
+            <div x-show="showTopupModal" x-cloak class="fixed inset-0 z-[9998] flex items-center justify-center bg-gray-950/75 p-4" @click.self="showTopupModal = false">
                 <div class="w-full max-w-lg rounded-2xl border border-gray-200 bg-white p-6 shadow-lg dark:border-gray-700 dark:bg-gray-900" @click.stop>
                     <div class="mb-4 flex items-center justify-between border-b border-gray-200 pb-3 dark:border-gray-700">
                         <h3 class="text-base font-bold text-gray-900 dark:text-white" x-text="editingTopupId ? '{{ __('Edit Penambahan Anggaran') }}' : '{{ __('Tambah Penambahan Anggaran (Top-Up)') }}'"></h3>
@@ -1006,9 +1009,11 @@
                     </form>
                 </div>
             </div>
+            </template>
 
             {{-- Modal 3: Tambah / Edit Pengeluaran BPD --}}
-            <div x-show="showExpenseModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/70 p-4" @click.self="showExpenseModal = false">
+            <template x-teleport="body">
+            <div x-show="showExpenseModal" x-cloak class="fixed inset-0 z-[9998] flex items-center justify-center bg-gray-950/75 p-4" @click.self="showExpenseModal = false">
                 <div class="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-gray-200 bg-white p-6 shadow-lg dark:border-gray-700 dark:bg-gray-900" @click.stop>
                     <div class="mb-4 flex items-center justify-between border-b border-gray-200 pb-3 dark:border-gray-700">
                         <h3 class="text-base font-bold text-gray-900 dark:text-white" x-text="editingExpenseId ? '{{ __('Edit Pengeluaran BPD') }}' : '{{ __('Tambah Pengeluaran BPD') }}'"></h3>
@@ -1113,9 +1118,11 @@
                     </form>
                 </div>
             </div>
+            </template>
 
             {{-- Modal 4: Impor Excel BPD --}}
-            <div x-show="showImportModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/70 p-4" @click.self="showImportModal = false">
+            <template x-teleport="body">
+            <div x-show="showImportModal" x-cloak class="fixed inset-0 z-[9998] flex items-center justify-center bg-gray-950/75 p-4" @click.self="showImportModal = false">
                 <div class="w-full max-w-lg rounded-2xl border border-gray-200 bg-white p-6 shadow-lg dark:border-gray-700 dark:bg-gray-900" @click.stop>
                     <div class="mb-4 flex items-center justify-between border-b border-gray-200 pb-3 dark:border-gray-700">
                         <h3 class="text-base font-bold text-gray-900 dark:text-white">{{ __('Impor Pengeluaran BPD dari Excel — :period', ['period' => $monthly['period_label']]) }}</h3>
@@ -1147,9 +1154,11 @@
                     </form>
                 </div>
             </div>
+            </template>
 
             {{-- Modal 5: Catat Rincian Pengajuan BPD (Dokumen Terintegrasi) --}}
-            <div x-show="showDocBridgeModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/70 p-4" @click.self="showDocBridgeModal = false">
+            <template x-teleport="body">
+            <div x-show="showDocBridgeModal" x-cloak class="fixed inset-0 z-[9998] flex items-center justify-center bg-gray-950/75 p-4" @click.self="showDocBridgeModal = false">
                 <div class="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-gray-200 bg-white p-6 shadow-lg dark:border-gray-700 dark:bg-gray-900" @click.stop>
                     <div class="mb-4 flex items-center justify-between border-b border-gray-200 pb-3 dark:border-gray-700">
                         <div>
@@ -1258,6 +1267,7 @@
                     </form>
                 </div>
             </div>
+            </template>
         @endif
     </div>
 </x-app-layout>
