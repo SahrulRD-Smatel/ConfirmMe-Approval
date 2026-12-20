@@ -493,6 +493,9 @@ class ApprovalWorkflowService
             $this->createEmployeeLoan($document, $approvedBudget);
         }
 
+        // Enqueue outbound integration event (Transactional Outbox -> .NET 11 enterprise API)
+        app(IntegrationOutboxService::class)->enqueueDocumentApproved($document);
+
         // Send notification to requester that document is approved
         $this->emailNotificationService->sendApprovalNotification($document, 'completed');
         $document->user->notify(new DocumentNotification('completed', $document, "Dokumen \"{$document->title}\" telah disetujui sepenuhnya."));

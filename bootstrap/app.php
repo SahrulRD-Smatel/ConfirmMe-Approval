@@ -10,6 +10,7 @@ use Spatie\Permission\Exceptions\UnauthorizedException;
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__ . '/../routes/web.php',
+        api: __DIR__ . '/../routes/api.php',
         commands: __DIR__ . '/../routes/console.php',
         health: '/up',
     )
@@ -27,6 +28,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'active' => \App\Http\Middleware\EnsureUserIsActive::class,
             'has_role' => \App\Http\Middleware\EnsureUserHasRole::class,
             'feature' => \App\Http\Middleware\FeatureToggleMiddleware::class,
+            'integration.hmac' => \App\Http\Middleware\VerifyIntegrationSignature::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -15,6 +15,7 @@ description: >-
 Dokumen rujukan utama di repositori:
 - BRD/FRD & Kontrak Teknis: `docs/Project_Integration_DotNet_React/01_Dokumen_Bisnis_Analis_ConfirmMe_Enterprise.md`
 - Project Charter, Agenda & Decision Log (`D-01` s.d. `D-07`): `docs/Project_Integration_DotNet_React/02_Project_Charter_dan_Agenda_Meeting.md`
+- Spesifikasi UI Design System (Paritas Laravel <-> React 19): `docs/Project_Integration_DotNet_React/03_Design_System_ConfirmMe_React.md`
 - Diagram Visual: `docs/Project_Integration_DotNet_React/images/` (`01` s.d. `04`)
 
 ---
@@ -39,7 +40,7 @@ Jangan mencampur logika transaksi lintas batas layanan:
    - Dibangun dengan **`node:26-alpine`** (Active LTS hingga Apr 2029) di Docker multi-stage build, lalu disajikan sebagai SPA statis ringan via **`nginx` non-root** (tanpa server Node.js SSR di production).
    - Stack standar: **React `19.x`**, **TypeScript (`strict: true`)**, **Vite `8.x`**, **TanStack Query**, **TanStack Table** (atau AG Grid untuk grid akuntansi/payroll besar), **React Hook Form + Zod**, **Tailwind CSS + shadcn/ui**.
    - Gunakan auto-generated client/DTO dari OpenAPI/Swagger milik .NET 11 (`Orval` atau `openapi-typescript`).
-   - Wajib mengikuti standar visual **Flat Default Material** (Maroon primary `#7f1d1d`/`#991b1b` & netral abu-abu, tanpa emoji, tanpa gradient generatif).
+   - Wajib mengikuti standar visual **Flat Default Material** pada `03_Design_System_ConfirmMe_React.md` (Maroon primary `#82181a`/`#a52a2a`/`#c93030` & netral abu-abu, font `Inter`/`Plus Jakarta Sans`, `rounded-3xl` card/modal, `rounded-xl` button, tanpa emoji, tanpa gradient generatif).
 
 4. **Identity Provider (OIDC/OAuth2 SSO) & Reverse Proxy**
    - Berjalan di Docker di bawah satu domain Reverse Proxy (Nginx/Traefik/Caddy) agar bebas CORS:
@@ -62,7 +63,9 @@ Jangan mencampur logika transaksi lintas batas layanan:
      - `X-Timestamp: <unix-epoch>` (tolak jika selisih > 5 menit)
      - `Idempotency-Key: <uuid>` (untuk semua `POST`/`PATCH`/`PUT` mutasi finansial/HR)
      - `X-Correlation-Id: <uuid>` (dicatat di `audit_logs` Laravel dan log audit/Serilog .NET)
-   - Gunakan pola **Transactional Outbox** atau background queue retry di Laravel & .NET agar event tidak hilang saat container lawan sedang restart/deploy.
+   - Gunakan pola **Transactional Outbox** (`integration_outbox_events` + `php artisan integrations:dispatch-outbox`) dan tabel idempotensi (`integration_idempotency_keys`) agar event tidak hilang saat container lawan sedang restart/deploy.
+   - **Format Kanonikal HMAC-SHA256** (`App\Services\IntegrationSignatureService`): `{unix_timestamp}\n{UPPER_METHOD}\n{path_tanpa_query}\n{raw_body}` -> lowercase hex `HMAC-SHA256` dengan secret `INTEGRATION_HMAC_SECRET`.
+   - **Konfigurasi Env Laravel** (`config/services.php` -> `enterprise_integration`): `INTEGRATION_ENABLED=false`, `INTEGRATION_DOTNET_BASE_URL`, `INTEGRATION_SERVICE_TOKEN`, `INTEGRATION_HMAC_SECRET`, `INTEGRATION_MAX_CLOCK_SKEW_SECONDS=300`, `INTEGRATION_TIMEOUT_SECONDS=5`, `INTEGRATION_MAX_RETRIES=5`.
 
 3. **Presisi Keuangan:**
    - Seluruh angka uang di .NET C#, API DTO, dan PostgreSQL/SQL wajib memakai `decimal(18,2)` (dilarang `float`/`double`).

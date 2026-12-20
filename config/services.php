@@ -35,4 +35,14 @@ return [
         ],
     ],
 
+    'enterprise_integration' => [
+        'enabled' => (bool) env('INTEGRATION_ENABLED', false),
+        'dotnet_base_url' => rtrim((string) env('INTEGRATION_DOTNET_BASE_URL', ''), '/'),
+        'service_token' => (string) env('INTEGRATION_SERVICE_TOKEN', ''),
+        'hmac_secret' => (string) env('INTEGRATION_HMAC_SECRET', ''),
+        'max_clock_skew_seconds' => (int) env('INTEGRATION_MAX_CLOCK_SKEW_SECONDS', 300),
+        'timeout_seconds' => (int) env('INTEGRATION_TIMEOUT_SECONDS', 5),
+        'max_retries' => (int) env('INTEGRATION_MAX_RETRIES', 5),
+    ],
+
 ];
