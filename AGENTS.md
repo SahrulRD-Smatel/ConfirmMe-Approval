@@ -99,3 +99,20 @@ Seluruh dokumen Portrait (`document.blade.php`, `purchase-order.blade.php`, `inv
         $cleanVal = trim((string)($value ?? ''));
     }
     ```
+
+---
+
+## 6. Arsitektur Integrasi Ekosistem (.NET API + React + Docker)
+
+Proyek ini dipersiapkan untuk berintegrasi secara modular dengan service eksternal **Finance Core & HR Core/HRIS (.NET 11 Web API dalam Docker)** dan frontend **React 19 + TypeScript + Vite 8 (build Node 26 LTS)**:
+
+- **Dokumen Acuan Resmi:** Seluruh arsitektur target, batas modul, dan kontrak API merujuk pada [01_Dokumen_Bisnis_Analis_ConfirmMe_Enterprise.md](file:///f:/Dhani/JOB/ConfirmMe-Approval/docs/Project_Integration_DotNet_React/01_Dokumen_Bisnis_Analis_ConfirmMe_Enterprise.md) dan [02_Project_Charter_dan_Agenda_Meeting.md](file:///f:/Dhani/JOB/ConfirmMe-Approval/docs/Project_Integration_DotNet_React/02_Project_Charter_dan_Agenda_Meeting.md).
+- **Pemisahan Domain (*Bounded Context*):**
+  - **ConfirmMe (Laravel 12):** *System of Record* untuk Workflow Approval Dinamis, Form/Template Builder, PDF Universal + Verifikasi QR SHA-256, 2FA OTP Direktur, Arsip Dokumen, dan Operasional BPD HRD (`module_bpd`). Asset build Vite Laravel tetap terisolasi di container/Node `22`/`24` tanpa dipaksa ke Node 26.
+  - **Service Baru (`.NET 11` Modular Monolith + React 19 + Node 26):** Dibangun sebagai **1 service backend Modular Monolith (pola *Strangler Fig*)** — bukan dipecah dini menjadi banyak container microservices terpisah — dengan isolasi modul & schema terpisah di `PostgreSQL 19` (`finance_hris_db`): `Modules.Finance` (`finance.*`), `Modules.HrCore` (`hr.*`), serta cadangan `Modules.Approval`/`Modules.Bpd` (`approval.*`) untuk migrasi penuh ConfirmMe di masa depan. Hardened Docker: `aspnet:11.0-noble-chiseled-extra` (`x86-64-v2`) & `node:26-alpine`.
+  - **Switchover Terkendali:** Penonaktifan modul lama dilakukan via tabel `system_features` (`module_finance`, `module_hris`, `module_loan`) tanpa menghapus riwayat dokumen atau memutus validitas URL verifikasi `/verify/{hash}`.
+- **Larangan Keras Integrasi:**
+  - **DILARANG *Shared Database Write*:** Service .NET dilarang menulis langsung ke tabel database ConfirmMe (dan sebaliknya). Seluruh sinkronisasi wajib melewati REST API / Webhook.
+  - **Idempotensi & Keamanan Webhook:** Setiap API mutasi lintas service wajib membawa header `Idempotency-Key`, tanda tangan `X-Signature-HMAC-SHA256` (+ anti-replay timestamp $\le 5$ menit), dan `X-Correlation-Id`.
+  - **Presisi Keuangan:** Gunakan tipe `decimal` di .NET/SQL (dilarang `float`/`double`).
+- **Panduan Teknis Detail:** Baca skill `confirmme-integration` sebelum mengerjakan API Laravel (`routes/api.php`), integrasi .NET/Docker, SSO OIDC, frontend React TypeScript, atau migrasi modul Finance/HRIS.

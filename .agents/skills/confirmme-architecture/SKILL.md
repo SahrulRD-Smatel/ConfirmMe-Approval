@@ -147,3 +147,11 @@ Aplikasi ConfirmMe adalah sistem internal perusahaan (*enterprise-grade*):
 
 - Setiap teks antarmuka Blade wajib dibungkus dengan helper translasi: `__('Teks Anda')`.
 - Jalankan sinkronisasi bahasa secara rutin saat menambahkan teks antarmuka baru.
+
+---
+
+## 8. Konsistensi Keuangan, BPD, & Kesiapan Integrasi Eksternal
+
+- **Sumber Data Tunggal Keuangan (`Budget.php`):** Rekonsiliasi saldo budget (`Budget::reconcileAll()`) dan arus keluar tahunan (`Budget::collectActualOutflowsForYear()`) wajib menyatukan pembayaran invoice (`paid`/`partial`), dokumen Non-PO `budget_commit` berstatus `paid`, dan Top-Up BPD bertaut `budget_id` secara konsisten.
+- **Isolasi RBAC Laporan:** Rute `reports.finance` terpisah dari `view-reports` (dikunci pada `feature:module_finance` + permission finance/eksekutif), dan `reports.bpd.*` terisolasi pada `feature:module_bpd` + permission BPD tanpa mengekspos menu `Laporan Keuangan`.
+- **Integrasi `.NET` / `React` / `Docker` / `SSO`:** Saat mengembangkan jembatan API Laravel ke backend .NET, portal React TypeScript, Docker Compose, atau cutover modul Finance/HRIS via `system_features`, baca juga skill **`confirmme-integration`** dan dokumen BA di `docs/Project_Integration_DotNet_React/`.
