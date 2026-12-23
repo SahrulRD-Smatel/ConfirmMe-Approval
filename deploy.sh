@@ -5,10 +5,10 @@
 # ==============================================================================
 #
 # Server:
-#    cPanel / Shared Hosting (PHP 8.4)
+#    cPanel / Shared Hosting (PHP 8.2+)
 #
 # Production:
-#    ~/public_html/confirmme.sahrulrdhani.my.id
+#    ${CPANEL_APP_DIR:-~/confirmme.infodata.co.id}
 #
 # ==============================================================================
 
@@ -18,7 +18,7 @@ set -Eeuo pipefail
 # Configuration
 # ------------------------------------------------------------------------------
 
-APP_DIR="$HOME/public_html/confirmme.sahrulrdhani.my.id"
+APP_DIR="${CPANEL_APP_DIR:-$HOME/confirmme.infodata.co.id}"
 
 cd "$APP_DIR"
 

@@ -14,12 +14,12 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 2. Setup PHP 8.4
+      # 2. Setup PHP 8.2
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
-          extensions: mbstring, xml, ctype, iconv, intl, pdo, pdo_mysql
+          php-version: '8.2'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo, pdo_mysql, gd, zip
           tools: composer
           coverage: none
 
@@ -72,6 +72,10 @@ jobs:
             --exclude='.env' \
             --exclude='node_modules' \
             --exclude='tests' \
+            --exclude='test-results' \
+            --exclude='playwright-report' \
+            --exclude='docs' \
+            --exclude='scratch' \
             --exclude='storage/logs/*' \
             --exclude='storage/framework/cache/*' \
             --exclude='storage/framework/sessions/*' \
@@ -92,6 +96,8 @@ jobs:
 
       # 9. Extract & Execute deploy.sh Langsung di Folder Live
       - name: Deploy on cPanel
+        env:
+          CUSTOM_APP_DIR: ${{ secrets.CPANEL_APP_DIR }}
         run: |
           ssh \
             -o StrictHostKeyChecking=no \
@@ -99,21 +105,26 @@ jobs:
             -i ~/.ssh/id_rsa \
             -p "${{ secrets.CPANEL_PORT }}" \
             "${{ secrets.CPANEL_USER }}@${{ secrets.CPANEL_HOST }}" \
-            'bash -s' <<'REMOTE_SCRIPT'
+            "bash -s -- $(printf '%q' "${CUSTOM_APP_DIR}")" <<'REMOTE_SCRIPT'
 
           set -e
 
-          APP_DIR="$HOME/public_html/confirmme.sahrulrdhani.my.id"
+          RAW_DIR="${1:-}"
+          case "$RAW_DIR" in
+            "") APP_DIR="$HOME/confirmme.infodata.co.id" ;;
+            "~/"*) APP_DIR="$HOME/${RAW_DIR#~/}" ;;
+            *) APP_DIR="$RAW_DIR" ;;
+          esac
           ARCHIVE="$HOME/deploy.tar.gz"
 
-          echo "📦 Extracting deployment files directly to live folder..."
+          echo "Extracting deployment files directly to $APP_DIR..."
           mkdir -p "$APP_DIR"
           tar -xzf "$ARCHIVE" -C "$APP_DIR"
           rm -f "$ARCHIVE"
 
-          echo "⚙️ Running safe deploy.sh..."
+          echo "Running safe deploy.sh..."
           cd "$APP_DIR"
           chmod +x deploy.sh
-          bash deploy.sh
+          CPANEL_APP_DIR="$APP_DIR" bash deploy.sh
 
           REMOTE_SCRIPT
