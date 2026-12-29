@@ -46,86 +46,110 @@ jobs:
       - name: Build Vite
         run: npm run build
 
-      # 6. Install native lftp client (no third-party Marketplace deploy action)
-      - name: Install lftp
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq lftp
-
-      # 7. Deploy via Explicit FTPS (Port 21) to cPanel
-      - name: Deploy via FTPS to cPanel (Sahrul Ramadhani)
+      # 6. Setup SSH Key
+      - name: Setup SSH (Sahrul Ramadhani)
         env:
-          FTP_SERVER: ${{ secrets.FTP_SERVER }}
-          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
-          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-          FTP_REMOTE_DIR: ${{ secrets.FTP_REMOTE_DIR || './' }}
+          CPANEL_HOST: ${{ secrets.CPANEL_HOST }}
+          CPANEL_PORT: ${{ secrets.CPANEL_PORT }}
+          CPANEL_USER: ${{ secrets.CPANEL_USER }}
+          CPANEL_SSH_KEY: ${{ secrets.CPANEL_SSH_KEY }}
         run: |
           set -euo pipefail
-          echo "=== Deploy ConfirmMe-Approval to cPanel by Sahrul Ramadhani ==="
+          SSH_PORT="${CPANEL_PORT:-22}"
 
-          if [ -z "${FTP_SERVER}" ] || [ -z "${FTP_USERNAME}" ] || [ -z "${FTP_PASSWORD}" ]; then
-            echo "::error::GitHub Secrets FTP_SERVER, FTP_USERNAME, atau FTP_PASSWORD belum diisi."
+          if [ -z "${CPANEL_HOST}" ] || [ -z "${CPANEL_USER}" ] || [ -z "${CPANEL_SSH_KEY}" ]; then
+            echo "::error::GitHub Secrets CPANEL_HOST, CPANEL_USER, atau CPANEL_SSH_KEY belum diisi."
             exit 1
           fi
 
-          LFTP_SCRIPT="$(mktemp)"
-          chmod 600 "${LFTP_SCRIPT}"
-          trap 'rm -f "${LFTP_SCRIPT}"' EXIT
+          mkdir -p ~/.ssh
+          printf '%s\n' "${CPANEL_SSH_KEY}" | tr -d '\r' > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -T 15 -p "${SSH_PORT}" "${CPANEL_HOST}" >> ~/.ssh/known_hosts 2>/dev/null || true
+          cat << 'EOF' > ~/.ssh/config
+          Host *
+            StrictHostKeyChecking no
+            UserKnownHostsFile /dev/null
+            ServerAliveInterval 60
+            ServerAliveCountMax 10
+          EOF
+          chmod 600 ~/.ssh/config
 
-          python3 - "${LFTP_SCRIPT}" <<'PYEOF'
-          import os, sys
+      # 7. Create Deployment Archive
+      - name: Create Deployment Archive
+        run: |
+          tar \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            --exclude='node_modules' \
+            --exclude='tests' \
+            --exclude='test-results' \
+            --exclude='playwright-report' \
+            --exclude='docs' \
+            --exclude='scratch' \
+            --exclude='storage/app/*' \
+            --exclude='storage/logs/*' \
+            --exclude='storage/framework/cache/*' \
+            --exclude='storage/framework/sessions/*' \
+            --exclude='storage/framework/views/*' \
+            --exclude='bootstrap/cache/*.php' \
+            --exclude='public/cek-php.php' \
+            -czf /tmp/deploy.tar.gz .
 
-          def q(val: str) -> str:
-              return (
-                  '"'
-                  + val.replace('\\', '\\\\')
-                       .replace('"', '\\"')
-                       .replace('$', '\\$')
-                       .replace('`', '\\`')
-                  + '"'
-              )
+      # 8. Upload Archive to cPanel
+      - name: Upload Archive to cPanel
+        env:
+          CPANEL_HOST: ${{ secrets.CPANEL_HOST }}
+          CPANEL_PORT: ${{ secrets.CPANEL_PORT }}
+          CPANEL_USER: ${{ secrets.CPANEL_USER }}
+        run: |
+          set -euo pipefail
+          SSH_PORT="${CPANEL_PORT:-22}"
+          scp \
+            -o StrictHostKeyChecking=no \
+            -o UserKnownHostsFile=/dev/null \
+            -i ~/.ssh/id_rsa \
+            -P "${SSH_PORT}" \
+            /tmp/deploy.tar.gz \
+            "${CPANEL_USER}@${CPANEL_HOST}:~/deploy.tar.gz"
 
-          server = os.environ['FTP_SERVER'].strip()
-          user = os.environ['FTP_USERNAME'].strip()
-          password = os.environ['FTP_PASSWORD']
-          remote_dir = (os.environ.get('FTP_REMOTE_DIR') or './').strip() or './'
+      # 9. Extract & Execute deploy.sh Directly on cPanel
+      - name: Deploy on cPanel (Sahrul Ramadhani)
+        env:
+          CPANEL_HOST: ${{ secrets.CPANEL_HOST }}
+          CPANEL_PORT: ${{ secrets.CPANEL_PORT }}
+          CPANEL_USER: ${{ secrets.CPANEL_USER }}
+          CUSTOM_APP_DIR: ${{ secrets.CPANEL_APP_DIR }}
+        run: |
+          set -euo pipefail
+          SSH_PORT="${CPANEL_PORT:-22}"
+          echo "=== Deploy ConfirmMe-Approval to cPanel by Sahrul Ramadhani ==="
+          ssh \
+            -o StrictHostKeyChecking=no \
+            -o UserKnownHostsFile=/dev/null \
+            -i ~/.ssh/id_rsa \
+            -p "${SSH_PORT}" \
+            "${CPANEL_USER}@${CPANEL_HOST}" \
+            "bash -s -- $(printf '%q' "${CUSTOM_APP_DIR}")" <<'REMOTE_SCRIPT'
+          set -euo pipefail
 
-          script = "\n".join([
-              "set cmd:fail-exit yes",
-              "set ftp:ssl-allow yes",
-              "set ftp:ssl-force yes",
-              "set ftp:ssl-protect-data yes",
-              "set ftp:passive-mode yes",
-              "set ssl:verify-certificate yes",
-              "set ssl:check-hostname no",
-              "set net:max-retries 3",
-              "set net:timeout 25",
-              f"open -p 21 -u {q(user)},{q(password)} {q(server)}",
-              "mirror --reverse --continue --no-perms --parallel=4 --verbose=1 \\",
-              "  --exclude-glob .git* \\",
-              "  --exclude-glob .github/ \\",
-              "  --exclude-glob .env \\",
-              "  --exclude-glob .env.* \\",
-              "  --exclude-glob node_modules/ \\",
-              "  --exclude-glob tests/ \\",
-              "  --exclude-glob test-results/ \\",
-              "  --exclude-glob playwright-report/ \\",
-              "  --exclude-glob docs/ \\",
-              "  --exclude-glob scratch/ \\",
-              "  --exclude-glob storage/app/ \\",
-              "  --exclude-glob storage/logs/ \\",
-              "  --exclude-glob storage/framework/cache/ \\",
-              "  --exclude-glob storage/framework/sessions/ \\",
-              "  --exclude-glob storage/framework/views/ \\",
-              "  --exclude-glob bootstrap/cache/*.php \\",
-              "  --exclude-glob public/cek-php.php \\",
-              f"  ./ {q(remote_dir)}",
-              "bye",
-              "",
-          ])
+          RAW_DIR="${1:-}"
+          case "$RAW_DIR" in
+            "") APP_DIR="$HOME/confirmme.infodata.co.id" ;;
+            "~/"*) APP_DIR="$HOME/${RAW_DIR#~/}" ;;
+            *) APP_DIR="$RAW_DIR" ;;
+          esac
+          ARCHIVE="$HOME/deploy.tar.gz"
 
-          with open(sys.argv[1], "w", encoding="utf-8") as f:
-              f.write(script)
-          PYEOF
+          echo "Extracting deployment files directly to $APP_DIR..."
+          mkdir -p "$APP_DIR"
+          tar -xzf "$ARCHIVE" -C "$APP_DIR"
+          rm -f "$ARCHIVE"
 
-          lftp -f "${LFTP_SCRIPT}"
+          echo "Running safe deploy.sh..."
+          cd "$APP_DIR"
+          chmod +x deploy.sh
+          CPANEL_APP_DIR="$APP_DIR" bash deploy.sh
+          REMOTE_SCRIPT
