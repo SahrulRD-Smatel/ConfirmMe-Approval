@@ -97,6 +97,7 @@ jobs:
               "set ftp:ssl-protect-data yes",
               "set ftp:passive-mode yes",
               "set ssl:verify-certificate yes",
+              "set ssl:check-hostname no",
               "set net:max-retries 3",
               "set net:timeout 25",
               f"open -p 21 -u {q(user)},{q(password)} {q(server)}",
