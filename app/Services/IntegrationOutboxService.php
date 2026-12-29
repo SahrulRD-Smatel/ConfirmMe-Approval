@@ -352,16 +352,11 @@ class IntegrationOutboxService
             return trim($metadata['budget_code']);
         }
 
-        if (empty($document->department) || !Schema::hasTable('budgets')) {
+        if (!Schema::hasTable('budgets')) {
             return null;
         }
 
-        $year = (int) ($document->approved_at?->year ?? $document->created_at?->year ?? now()->year);
-        $budget = Budget::query()
-            ->where('department', $document->department)
-            ->where('fiscal_year', $year)
-            ->where('is_active', true)
-            ->first();
+        $budget = Budget::resolveForDocument($document);
 
         return $budget?->code ?: null;
     }

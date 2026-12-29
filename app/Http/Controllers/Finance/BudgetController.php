@@ -148,7 +148,7 @@ class BudgetController extends Controller
         Budget::create([
             ...$validated,
             'created_by' => auth()->id(),
-            'is_active' => true,
+            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
         ]);
 
         return redirect()->route('finance.budgets.index')
@@ -186,8 +186,10 @@ class BudgetController extends Controller
             'department' => 'nullable|string|max:100',
             'fiscal_year' => 'required|integer|min:2000|max:2100',
             'total_amount' => 'required|numeric|min:0',
-            'is_active' => 'boolean',
+            'is_active' => 'nullable|boolean',
         ]);
+
+        $validated['is_active'] = $request->boolean('is_active');
 
         $budget->update($validated);
 

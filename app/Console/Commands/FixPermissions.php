@@ -11,27 +11,10 @@ class FixPermissions extends Command
 {
     protected $signature = 'app:fix-permissions {--dry-run : Show what would be changed without making changes}';
 
-    protected $description = 'Normalize role names to lowercase, verify permissions, and reset Spatie cache';
+    protected $description = 'Verify existing role guards, base permissions, active user assignments, and reset Spatie cache without recreating deleted roles';
 
     /**
-     * All expected roles (lowercase)
-     */
-    private array $expectedRoles = [
-        'admin',
-        'staff',
-        'supervisor',
-        'manager',
-        'hrd',
-        'finance',
-        'direktur_hr',
-        'direktur_finance',
-        'direktur_it',
-        'direktur_sales',
-        'presiden_direktur',
-    ];
-
-    /**
-     * Permissions that should exist for all roles
+     * Base permissions expected for non-admin active roles.
      */
     private array $basePermissions = [
         'view-document',
@@ -42,26 +25,11 @@ class FixPermissions extends Command
     ];
 
     /**
-     * Permissions that should exist for approver roles
+     * Permissions checked for roles that already act as approvers.
      */
     private array $approverPermissions = [
         'approve-document',
         'reject-document',
-    ];
-
-    /**
-     * Roles that should have approver permissions
-     */
-    private array $approverRoles = [
-        'supervisor',
-        'manager',
-        'hrd',
-        'finance',
-        'direktur_hr',
-        'direktur_finance',
-        'direktur_it',
-        'direktur_sales',
-        'presiden_direktur',
     ];
 
     public function handle(): int
@@ -69,11 +37,10 @@ class FixPermissions extends Command
         $isDryRun = $this->option('dry-run');
 
         if ($isDryRun) {
-            $this->info('🔍 DRY RUN MODE - No changes will be made');
+            $this->info('DRY RUN MODE - No changes will be made');
             $this->line('');
         }
 
-        $this->normalizeRoleNames($isDryRun);
         $this->verifyPermissions($isDryRun);
         $this->checkGuardConsistency();
         $this->checkUserRoleAssignments();
@@ -83,91 +50,63 @@ class FixPermissions extends Command
         }
 
         $this->line('');
-        $this->info('✅ Permission check complete!');
+        $this->info('Permission check complete!');
 
         return Command::SUCCESS;
-    }
-
-    private function normalizeRoleNames(bool $isDryRun): void
-    {
-        $this->info('📋 Step 1: Checking role name case...');
-
-        $roles = Role::all();
-        $fixed = 0;
-
-        foreach ($roles as $role) {
-            $lowercase = strtolower($role->name);
-            if ($role->name !== $lowercase) {
-                $this->warn("   ⚠️  Role '{$role->name}' should be '{$lowercase}'");
-                if (!$isDryRun) {
-                    $role->update(['name' => $lowercase]);
-                    $this->info("   ✅ Fixed: '{$role->name}' → '{$lowercase}'");
-                }
-                $fixed++;
-            }
-        }
-
-        if ($fixed === 0) {
-            $this->info('   ✅ All role names are already lowercase');
-        } else {
-            $this->info("   Found {$fixed} role(s) needing normalization");
-        }
     }
 
     private function verifyPermissions(bool $isDryRun): void
     {
         $this->line('');
-        $this->info('🔐 Step 2: Verifying role permissions...');
+        $this->info('Step 1: Verifying existing role permissions (preserving custom names & casing)...');
 
-        foreach ($this->expectedRoles as $roleName) {
-            $role = Role::where('name', $roleName)->first();
+        $roles = Role::with('permissions')->orderBy('name')->get();
 
-            if (!$role) {
-                $this->error("   ❌ Role '{$roleName}' not found in database!");
+        foreach ($roles as $role) {
+            // Check guard
+            if ($role->guard_name !== 'web') {
+                $this->warn("   Role '{$role->name}' has guard '{$role->guard_name}', expected 'web'");
                 if (!$isDryRun) {
-                    $role = Role::create(['name' => $roleName, 'guard_name' => 'web']);
-                    $this->info("   ✅ Created role: {$roleName}");
+                    $role->update(['guard_name' => 'web']);
+                    $this->info("   Fixed guard for role: {$role->name}");
                 }
+            }
+
+            if (strtolower($role->name) === 'admin') {
+                $this->line("   {$role->name}: system admin role preserved (" . $role->permissions->count() . ' perms)');
                 continue;
             }
 
-            // Check guard
-            if ($role->guard_name !== 'web') {
-                $this->warn("   ⚠️  Role '{$roleName}' has guard '{$role->guard_name}', expected 'web'");
-                if (!$isDryRun) {
-                    $role->update(['guard_name' => 'web']);
-                    $this->info("   ✅ Fixed guard for role: {$roleName}");
-                }
-            }
-
-            // Check base permissions
+            $rolePermNames = $role->permissions->pluck('name')->all();
             $missingPerms = [];
             foreach ($this->basePermissions as $perm) {
-                if (!$role->hasPermissionTo($perm)) {
+                if (!in_array($perm, $rolePermNames, true)) {
                     $missingPerms[] = $perm;
                 }
             }
 
-            // Check approver permissions for approver roles
-            if (in_array($roleName, $this->approverRoles)) {
+            // Ensure approver roles hold both approve & reject permissions (never auto-add to non-approvers like staff)
+            $isApproverRole = in_array('approve-document', $rolePermNames, true)
+                || in_array('reject-document', $rolePermNames, true);
+            if ($isApproverRole) {
                 foreach ($this->approverPermissions as $perm) {
-                    if (!$role->hasPermissionTo($perm)) {
+                    if (!in_array($perm, $rolePermNames, true)) {
                         $missingPerms[] = $perm;
                     }
                 }
             }
 
             if (!empty($missingPerms)) {
-                $this->warn("   ⚠️  Role '{$roleName}' missing: " . implode(', ', $missingPerms));
+                $this->warn("   Role '{$role->name}' missing: " . implode(', ', $missingPerms));
                 if (!$isDryRun) {
                     foreach ($missingPerms as $perm) {
                         $permission = Permission::firstOrCreate(['name' => $perm, 'guard_name' => 'web']);
                         $role->givePermissionTo($permission);
                     }
-                    $this->info("   ✅ Granted missing permissions to: {$roleName}");
+                    $this->info("   Granted missing permissions to: {$role->name}");
                 }
             } else {
-                $this->line("   ✅ {$roleName}: all permissions OK");
+                $this->line("   {$role->name}: OK");
             }
         }
     }

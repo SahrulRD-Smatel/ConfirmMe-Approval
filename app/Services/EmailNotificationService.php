@@ -102,12 +102,24 @@ class EmailNotificationService
     {
         $specialCC = collect();
 
-        // 1. Add Finance Director
-        $financeDirector = User::role('direktur_finance')
-            ->where('is_active', true)
-            ->first();
-        if ($financeDirector) {
-            $specialCC->push($financeDirector);
+        // 1. Add Finance Director (only if role exists in DB — Zero Hardcoding / prevents RoleDoesNotExist)
+        try {
+            $financeDirRoles = \Spatie\Permission\Models\Role::pluck('name')
+                ->filter(fn($r) => matches_keyword_boundary((string) $r, 'direktur') && matches_keyword_boundary((string) $r, 'finance'))
+                ->values()
+                ->all();
+            if (!empty($financeDirRoles)) {
+                $financeDirector = User::role($financeDirRoles)
+                    ->where('is_active', true)
+                    ->first();
+                if ($financeDirector) {
+                    $specialCC->push($financeDirector);
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('EmailNotificationService::getFinalStageCCRecipients finance director lookup failed', [
+                'error' => $e->getMessage(),
+            ]);
         }
 
         // 2. Add Division Director based on document's department
@@ -128,7 +140,9 @@ class EmailNotificationService
         if (!$nextApprover) {
             return false;
         }
-        return $nextApprover->hasRole('presiden_direktur');
+        return $nextApprover->getRoleNames()->contains(
+            fn($r) => matches_keyword_boundary((string) $r, 'presiden') || matches_keyword_boundary((string) $r, 'president')
+        );
     }
 
     /**
@@ -141,9 +155,18 @@ class EmailNotificationService
         $directorRole = \App\Models\Department::directorRoleFor($department);
 
         if ($directorRole) {
-            return User::role($directorRole)
-                ->where('is_active', true)
-                ->first();
+            try {
+                if (\Spatie\Permission\Models\Role::where('name', $directorRole)->exists()) {
+                    return User::role($directorRole)
+                        ->where('is_active', true)
+                        ->first();
+                }
+            } catch (\Throwable $e) {
+                Log::warning('EmailNotificationService::getDivisionDirector lookup failed', [
+                    'director_role' => $directorRole,
+                    'error' => $e->getMessage(),
+                ]);
+            }
         }
 
         return null;
@@ -250,11 +273,13 @@ class EmailNotificationService
             return false;
         }
 
-        $dept = strtolower(trim((string)$nextApprover->department));
+        $hasFinanceRole = $nextApprover->getRoleNames()->contains(
+            fn($r) => matches_keyword_boundary((string) $r, 'finance')
+        );
 
-        return $nextApprover->hasRole('finance')
-            || $nextApprover->hasRole('direktur_finance')
-            || in_array($dept, ['finance', 'keuangan']);
+        return $hasFinanceRole
+            || $nextApprover->can('manage-budget')
+            || is_finance_department($nextApprover->department);
     }
 
     /**
@@ -267,11 +292,15 @@ class EmailNotificationService
             return false;
         }
 
-        $dept = strtolower(trim((string)$nextApprover->department));
+        $hasHrRole = $nextApprover->getRoleNames()->contains(function ($r) {
+            $name = (string) $r;
+            return matches_keyword_boundary($name, 'hrd')
+                || matches_keyword_boundary($name, 'hrga')
+                || matches_keyword_boundary($name, 'hr');
+        });
 
-        return $nextApprover->hasRole('hrd')
-            || $nextApprover->hasRole('direktur_hr')
-            || in_array($dept, ['human resources', 'hrd', 'sdm', 'hr'])
+        return $hasHrRole
+            || is_hr_department($nextApprover->department)
             || $this->isFinanceStage($document);
     }
 
@@ -285,11 +314,7 @@ class EmailNotificationService
         $metadata = $document->metadata ?? [];
 
         // Get the Finance-approved amount (if any)
-        $financeApproval = $document->approvals()
-            ->where('status', 'approved')
-            ->where('approver_role', 'finance')
-            ->whereNotNull('approved_amount')
-            ->first();
+        $financeApproval = $document->getLatestFinanceApproval();
 
         $estimatedBudget = $document->estimated_budget ?? 0;
         $approvedAmount = $financeApproval?->approved_amount;

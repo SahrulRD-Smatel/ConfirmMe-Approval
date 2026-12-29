@@ -121,11 +121,7 @@
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap">
                                     @php
-                                        $financeApprovalExec = $document->approvals()
-                                            ->where('approver_role', 'finance')
-                                            ->where('status', 'approved')
-                                            ->whereNotNull('approved_amount')
-                                            ->first();
+                                        $financeApprovalExec = $document->getLatestFinanceApproval();
                                         $originalAmount = ($document->approval_type === 'loan' && isset($document->metadata['loan_amount']))
                                             ? $document->metadata['loan_amount']
                                             : ($document->estimated_budget ?? 0);

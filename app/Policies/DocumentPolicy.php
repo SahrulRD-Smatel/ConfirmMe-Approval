@@ -52,7 +52,11 @@ class DocumentPolicy
         }
 
         // 6. Department-level view access (Manager, Supervisor within same department)
-        if ($user->can('view-department-documents') && !empty($user->department) && $user->department === $document->department) {
+        if (
+            $user->can('view-department-documents')
+            && !empty($user->department)
+            && strcasecmp(trim((string) $user->department), trim((string) $document->department)) === 0
+        ) {
             return true;
         }
 
@@ -74,11 +78,6 @@ class DocumentPolicy
 
         // 8. Feature-specific access (Purchasing)
         if ($user->can('manage-purchasing') && in_array($document->approval_type, ['po', 'po_internal', 'purchase_request'])) {
-            return true;
-        }
-
-        // 9. Standard view-document permission (allows viewing within user's department)
-        if ($user->can('view-document') && !empty($user->department) && $user->department === $document->department) {
             return true;
         }
 

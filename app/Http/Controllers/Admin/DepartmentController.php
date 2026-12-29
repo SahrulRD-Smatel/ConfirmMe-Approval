@@ -61,14 +61,51 @@ class DepartmentController extends Controller
             'sort_order' => $department->sort_order,
         ];
 
-        // If name changed, update all users with the old department name
+        // If name changed, cascade cleanly across users, budgets, and documents in a transaction
+        $oldName = $department->name;
+        $newName = $validated['name'];
         $affectedUsers = 0;
-        if ($department->name !== $validated['name']) {
-            $affectedUsers = \App\Models\User::where('department', $department->name)
-                ->update(['department' => $validated['name']]);
+        $affectedBudgets = 0;
+        $affectedDocuments = 0;
+
+        \Illuminate\Support\Facades\DB::transaction(function () use (
+            $department,
+            $validated,
+            $oldName,
+            $newName,
+            &$affectedUsers,
+            &$affectedBudgets,
+            &$affectedDocuments
+        ) {
+            if ($oldName !== $newName) {
+                $affectedUsers = \App\Models\User::where('department', $oldName)
+                    ->update(['department' => $newName]);
+                \App\Models\User::where('division', $oldName)
+                    ->update(['division' => $newName]);
+
+                if (\Illuminate\Support\Facades\Schema::hasTable('budgets')) {
+                    $affectedBudgets = \App\Models\Budget::withTrashed()
+                        ->where('department', $oldName)
+                        ->update(['department' => $newName]);
+                }
+
+                if (\Illuminate\Support\Facades\Schema::hasTable('documents')) {
+                    $affectedDocuments = \App\Models\Document::withTrashed()
+                        ->where('department', $oldName)
+                        ->update(['department' => $newName]);
+                }
+            }
+
+            $department->update($validated);
+        });
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('workflow_settings')) {
+            \App\Models\WorkflowSetting::set(
+                'departments',
+                Department::active()->ordered()->pluck('name')->values()->all()
+            );
         }
 
-        $department->update($validated);
         $department->refresh();
 
         $after = [
@@ -79,13 +116,18 @@ class DepartmentController extends Controller
             'sort_order' => $department->sort_order,
         ];
 
+        $meta = [];
+        if ($affectedUsers > 0) $meta['affected_users_count'] = $affectedUsers;
+        if ($affectedBudgets > 0) $meta['affected_budgets_count'] = $affectedBudgets;
+        if ($affectedDocuments > 0) $meta['affected_documents_count'] = $affectedDocuments;
+
         AuditLog::logChanges(
             'updated',
             $department,
             $before,
             $after,
             ['_target' => "{$department->name} ({$department->code})"],
-            $affectedUsers > 0 ? ['affected_users_count' => $affectedUsers] : []
+            $meta
         );
 
         return back()->with('success', "Departemen \"{$validated['name']}\" berhasil diperbarui!");

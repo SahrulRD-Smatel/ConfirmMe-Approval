@@ -44,8 +44,8 @@
                             XLSX
                         </a>
 
-                        {{-- Import Button (admin & hrd only) --}}
-                        @if(auth()->user()->hasAnyRole(['admin', 'hrd']))
+                        {{-- Import Button (manage-attendance permission only) --}}
+                        @can('manage-attendance')
                             <button type="button"
                                     onclick="document.getElementById('import-modal').classList.remove('hidden')"
                                     class="inline-flex items-center gap-1.5 px-3 py-2 bg-amber-600 text-white text-xs font-medium rounded-xl hover:bg-amber-700 transition shadow-soft"
@@ -55,7 +55,7 @@
                                 </svg>
                                 {{ __('Import') }}
                             </button>
-                        @endif
+                        @endcan
                     </div>
                 </div>
 
@@ -228,7 +228,7 @@
     </div>
 
     {{-- Import Modal --}}
-    @if(auth()->user()->hasAnyRole(['admin', 'hrd']))
+    @can('manage-attendance')
         <div id="import-modal" class="hidden fixed inset-0 z-[9998] overflow-y-auto" aria-modal="true">
             {{-- Backdrop --}}
             <div class="fixed inset-0 bg-gray-950/75 backdrop-blur-sm transition-opacity"
@@ -327,5 +327,5 @@
                 </div>
             </div>
         </div>
-    @endif
+    @endcan
 </x-app-layout>

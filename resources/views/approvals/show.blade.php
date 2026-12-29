@@ -52,11 +52,7 @@
                     @if((float) $document->estimated_budget > 0)
                         <div class="sm:col-span-2">
                             @php
-                                $financeApproval = $document->approvals()
-                                    ->where('status', 'approved')
-                                    ->where('approver_role', 'finance')
-                                    ->whereNotNull('approved_amount')
-                                    ->first();
+                                $financeApproval = $document->getLatestFinanceApproval();
                                 $budgetChanged = $financeApproval && (float) $financeApproval->approved_amount !== (float) $document->estimated_budget;
                             @endphp
                             <dt class="text-sm font-medium text-gray-500 dark:text-gray-400">{{ __('Estimasi Anggaran') }}</dt>

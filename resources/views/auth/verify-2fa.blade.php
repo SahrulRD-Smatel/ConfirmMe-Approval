@@ -50,11 +50,7 @@
                                 <p class="mt-0.5 font-mono text-xs text-gray-500 dark:text-gray-400">{{ $document->document_number }}</p>
                                 @if($document->estimated_budget)
                                     @php
-                                        $financeApproval2fa = $document->approvals()
-                                            ->where('approver_role', 'finance')
-                                            ->where('status', 'approved')
-                                            ->whereNotNull('approved_amount')
-                                            ->first();
+                                        $financeApproval2fa = $document->getLatestFinanceApproval();
                                     @endphp
                                     @if($financeApproval2fa && (float) $financeApproval2fa->approved_amount !== (float) $document->estimated_budget)
                                         <p class="mt-1.5 text-xs text-gray-400 line-through dark:text-gray-500">

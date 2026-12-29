@@ -279,8 +279,8 @@ class AttendanceController extends Controller
     {
         $user = auth()->user();
 
-        // Only admin, HRD, or directors can access
-        if (!$user->hasAnyRole(['admin', 'hrd', 'hrd_coordinator', 'direktur_hr', 'presiden_direktur', 'manager'])) {
+        // Only users with attendance/oversight permissions can access (Zero Hardcoding)
+        if (!$user->canAny(['view-attendance', 'manage-attendance', 'view-all-documents', 'view-department-documents', 'menu-executive-dashboard', 'manage-users'])) {
             abort(403, 'Anda tidak memiliki akses ke laporan absensi.');
         }
 

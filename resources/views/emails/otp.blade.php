@@ -89,11 +89,7 @@
             <p><strong>{{ __("Jenis") }}:</strong> {{ $document->approval_type_label }}</p>
             @if($document->estimated_budget)
                 @php
-                    $financeApprovalOtp = $document->approvals()
-                        ->where('approver_role', 'finance')
-                        ->where('status', 'approved')
-                        ->whereNotNull('approved_amount')
-                        ->first();
+                    $financeApprovalOtp = $document->getLatestFinanceApproval();
                 @endphp
                 @if($financeApprovalOtp && (float) $financeApprovalOtp->approved_amount !== (float) $document->estimated_budget)
                     <p><strong>{{ __("Nominal Pengajuan") }}:</strong> <s>Rp {{ number_format($document->estimated_budget, 0, ',', '.') }}</s></p>

@@ -68,9 +68,10 @@ class DocumentController extends Controller
         $allowedTypes = [];
 
         foreach ($typeAccess as $type => $departments) {
-            $isAllowed = in_array('*', $departments) || in_array($userDept, $departments);
+            $isAllowed = in_array('*', $departments)
+                || collect($departments)->contains(fn($d) => strcasecmp(trim((string) $d), trim((string) $userDept)) === 0);
             if (!$isAllowed) {
-                if ($type === 'invoice' && ($user->can('create-invoice') || in_array(strtolower((string)$userDept), ['finance', 'keuangan']))) {
+                if ($type === 'invoice' && ($user->can('create-invoice') || is_finance_department($userDept))) {
                     $isAllowed = true;
                 } elseif (($type === 'po' || $type === 'po_internal') && ($user->can('create-po') || $user->can('manage-purchasing'))) {
                     $isAllowed = true;
@@ -183,9 +184,10 @@ class DocumentController extends Controller
                 $requestedType = $docData['approval_type'];
                 $allowedDepts = $typeAccess[$requestedType] ?? ['*'];
 
-                $isAllowed = in_array('*', $allowedDepts) || in_array($userDept, $allowedDepts);
+                $isAllowed = in_array('*', $allowedDepts)
+                    || collect($allowedDepts)->contains(fn($d) => strcasecmp(trim((string) $d), trim((string) $userDept)) === 0);
                 if (!$isAllowed) {
-                    if ($requestedType === 'invoice' && ($user->can('create-invoice') || in_array(strtolower((string)$userDept), ['finance', 'keuangan']))) {
+                    if ($requestedType === 'invoice' && ($user->can('create-invoice') || is_finance_department($userDept))) {
                         $isAllowed = true;
                     } elseif (($requestedType === 'po' || $requestedType === 'po_internal') && ($user->can('create-po') || $user->can('manage-purchasing'))) {
                         $isAllowed = true;

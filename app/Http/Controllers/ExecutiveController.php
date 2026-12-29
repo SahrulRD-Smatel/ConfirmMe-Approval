@@ -50,10 +50,7 @@ class ExecutiveController extends Controller
 
         // Calculate stats (aligned with Finance-approved amounts when present)
         $pendingTotalValue = $pendingApprovals->sum(function (Document $doc) {
-            $financeApproval = $doc->approvals
-                ->where('approver_role', 'finance')
-                ->where('status', 'approved')
-                ->first(fn ($a) => $a->approved_amount !== null);
+            $financeApproval = $doc->getLatestFinanceApproval();
 
             if ($financeApproval) {
                 return (float) $financeApproval->approved_amount;

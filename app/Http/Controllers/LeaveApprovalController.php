@@ -18,11 +18,11 @@ class LeaveApprovalController extends Controller
     }
 
     /**
-     * Check if a department belongs to HR.
+     * Check if a department belongs to HR / HRGA dynamically.
      */
     private function isHRDepartment(?string $department): bool
     {
-        return $department === 'Human Resources';
+        return is_hr_department($department);
     }
 
     /**
@@ -111,8 +111,9 @@ class LeaveApprovalController extends Controller
     {
         try {
             $roleList = (array) $roles;
-            if (\Spatie\Permission\Models\Role::whereIn('name', $roleList)->exists()) {
-                return User::role($roleList);
+            $existingRoles = \Spatie\Permission\Models\Role::whereIn('name', $roleList)->pluck('name')->all();
+            if (!empty($existingRoles)) {
+                return User::role($existingRoles);
             }
         } catch (\Throwable $e) {
             Log::warning('LeaveApprovalController::getUsersByRoleSafe failed', [
@@ -141,13 +142,13 @@ class LeaveApprovalController extends Controller
                 2 => ($this->getUsersByPermissionSafe('view-department-documents')?->where('department', $requester->department)->where('is_active', true)->where('id', '!=', $requesterId)->orderBy('id', 'asc')->first()
                     ?? $this->getUsersByRoleSafe(['manager', 'direktur', 'direktur_it', 'direktur_sales', 'direktur_finance', 'direktur_hr', 'direktur_operasional'])?->where('department', $requester->department)->where('is_active', true)->where('id', '!=', $requesterId)->orderBy('id', 'asc')->first()),
 
-                // Step 3: HR Coordinator
+                // Step 3: HR Coordinator / attendance manager
                 3 => ($this->getUsersByPermissionSafe('manage-attendance')?->where('is_active', true)->where('id', '!=', $requesterId)->first()
-                    ?? $this->getUsersByRoleSafe(['hrd_coordinator', 'hrd', 'manager'])?->where('department', 'Human Resources')->where('is_active', true)->where('id', '!=', $requesterId)->first()),
+                    ?? $this->getUsersByRoleSafe(['hrd_coordinator', 'hrd', 'manager_hrga', 'manager'])?->where('is_active', true)->where('id', '!=', $requesterId)->get()->first(fn(User $u) => $this->isHRDepartment($u->department) || $u->hasAnyRole(['hrd_coordinator', 'hrd', 'manager_hrga']))),
 
                 // Step 4: HR Manager / Admin
-                4 => ($this->getUsersByPermissionSafe('manage-attendance')?->where('department', 'Human Resources')->where('is_active', true)->where('id', '!=', $requesterId)->first()
-                    ?? $this->getUsersByRoleSafe(['manager', 'hrd'])?->where('department', 'Human Resources')->where('is_active', true)->where('id', '!=', $requesterId)->first()
+                4 => ($this->getUsersByPermissionSafe('manage-attendance')?->where('is_active', true)->where('id', '!=', $requesterId)->get()->first(fn(User $u) => $this->isHRDepartment($u->department) || $u->hasAnyRole(['manager_hrga', 'direktur_hr', 'hrd']))
+                    ?? $this->getUsersByRoleSafe(['manager_hrga', 'hrd', 'direktur_hr', 'manager'])?->where('is_active', true)->where('id', '!=', $requesterId)->get()->first(fn(User $u) => $this->isHRDepartment($u->department) || $u->hasAnyRole(['manager_hrga', 'direktur_hr', 'hrd']))
                     ?? $this->getUsersByPermissionSafe('view-all-documents')?->where('is_active', true)->where('id', '!=', $requesterId)->first()),
 
                 default => null,
@@ -242,7 +243,7 @@ class LeaveApprovalController extends Controller
 
         // HR Department viewers
         if ($user->can('manage-attendance')) {
-            if ($user->department === 'Human Resources') {
+            if ($this->isHRDepartment($user->department) || $user->hasAnyRole(['manager_hrga', 'hrd', 'direktur_hr'])) {
                 $query->whereIn('status', ['pending_hr', 'pending_hr_final', 'pending_hrd']);
             } else {
                 $query->whereIn('status', ['pending_hrd']);

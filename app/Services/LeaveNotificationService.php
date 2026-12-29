@@ -154,13 +154,11 @@ class LeaveNotificationService
     {
         try {
             if (\Spatie\Permission\Models\Permission::where('name', 'manage-attendance')->exists()) {
-                $user = User::permission('manage-attendance')
-                    ->where('department', 'Human Resources')
+                $candidates = User::permission('manage-attendance')
                     ->where('is_active', true)
-                    ->first()
-                    ?? User::permission('manage-attendance')
-                        ->where('is_active', true)
-                        ->first();
+                    ->get();
+                $user = $candidates->first(fn(User $u) => is_hr_department($u->department) || $u->hasAnyRole(['manager_hrga', 'hrd', 'hrd_coordinator', 'direktur_hr']))
+                    ?? $candidates->first();
                 if ($user) {
                     return $user;
                 }
@@ -172,10 +170,16 @@ class LeaveNotificationService
         }
 
         try {
-            return User::role(['hrd', 'manager'])
-                ->where('department', 'Human Resources')
+            $roleNames = \Spatie\Permission\Models\Role::whereIn('name', ['manager_hrga', 'hrd', 'hrd_coordinator', 'direktur_hr', 'manager'])
+                ->pluck('name')
+                ->all();
+            if (empty($roleNames)) {
+                return null;
+            }
+            return User::role($roleNames)
                 ->where('is_active', true)
-                ->first();
+                ->get()
+                ->first(fn(User $u) => is_hr_department($u->department) || $u->hasAnyRole(['manager_hrga', 'hrd', 'direktur_hr']));
         } catch (\Throwable $e) {
             return null;
         }

@@ -196,40 +196,11 @@
                         <p class="text-xs text-gray-500 dark:text-gray-400 truncate">{{ auth()->user()->email }}</p>
                         @php
                             $currentRole = auth()->user()->getRoleNames()->first() ?? 'user';
-                            $roleLabelsMap = [
-                                'admin' => 'Administrator',
-                                'presiden_direktur' => 'Presiden Direktur',
-                                'direktur_hr' => 'Direktur HR',
-                                'direktur_finance' => 'Direktur Finance',
-                                'direktur_it' => 'Direktur IT',
-                                'direktur_sales' => 'Direktur Sales',
-                                'direktur_operasional' => 'Direktur Operasional',
-                                'manager' => 'Manager',
-                                'supervisor' => 'Supervisor',
-                                'hrd' => 'HRD',
-                                'hrd_coordinator' => 'HRD Coordinator',
-                                'purchasing' => 'Purchasing',
-                                'finance' => 'Finance',
-                                'staff' => 'Staff',
-                            ];
-                            $roleColorsMap = [
-                                'admin' => 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
-                                'presiden_direktur' => 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200',
-                                'direktur_hr' => 'bg-pink-100 text-pink-800 dark:bg-pink-900 dark:text-pink-200',
-                                'direktur_finance' => 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200',
-                                'direktur_it' => 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
-                                'direktur_sales' => 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200',
-                                'direktur_operasional' => 'bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-200',
-                                'manager' => 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200',
-                                'supervisor' => 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900 dark:text-cyan-200',
-                                'hrd' => 'bg-pink-100 text-pink-800 dark:bg-pink-900 dark:text-pink-200',
-                                'hrd_coordinator' => 'bg-rose-100 text-rose-800 dark:bg-rose-900 dark:text-rose-200',
-                                'purchasing' => 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200',
-                                'finance' => 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200',
-                                'staff' => 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200',
-                            ];
-                            $displayRole = $roleLabelsMap[$currentRole] ?? ucfirst(str_replace('_', ' ', $currentRole));
-                            $roleColor = $roleColorsMap[$currentRole] ?? 'bg-primary-100 text-primary-800 dark:bg-primary-900 dark:text-primary-200';
+                            $roleHierarchyMap = \App\Models\WorkflowSetting::getRoleHierarchy();
+                            $displayRole = role_label($currentRole);
+                            $roleColor = (($roleHierarchyMap[$currentRole] ?? 0) >= 4 || $currentRole === 'admin')
+                                ? 'bg-primary-50 text-primary-700 border border-primary-200 dark:bg-primary-900/30 dark:text-primary-300 dark:border-primary-800'
+                                : 'bg-gray-100 text-gray-700 border border-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600';
                         @endphp
                         <span class="inline-flex items-center mt-1 px-2 py-0.5 rounded-full text-xs font-medium {{ $roleColor }}">
                             {{ $displayRole }}

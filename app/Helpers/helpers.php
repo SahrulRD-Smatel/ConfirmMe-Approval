@@ -110,7 +110,7 @@ if (!function_exists('role_label')) {
             return format_acronyms($configLabels[$role]);
         }
 
-        // Special mappings for non-obvious names
+        // Special mappings for non-obvious names (case-insensitive)
         $labels = [
             'atasan_langsung' => 'Atasan Langsung',
             'direktur' => 'Direktur Divisi',
@@ -121,12 +121,14 @@ if (!function_exists('role_label')) {
             'hrd' => 'HRD',
             'hrd_coordinator' => 'HRD Coordinator',
             'finance' => 'Finance',
+            'manager_finance' => 'Manager Finance',
             'purchasing' => 'Purchasing',
             'direktur_hr' => 'Direktur HR',
             'direktur_finance' => 'Direktur Finance',
             'direktur_it' => 'Direktur IT',
             'direktur_sales' => 'Direktur Sales',
             'direktur_operasional' => 'Direktur Operasional',
+            'direktur_legal' => 'Direktur Legal',
             'presiden_direktur' => 'Presiden Direktur',
             'ga' => 'Staff GA',
             'staff_ga' => 'Staff GA',
@@ -140,8 +142,85 @@ if (!function_exists('role_label')) {
             'spv' => 'SPV',
         ];
 
-        $label = $labels[$role] ?? ucwords(str_replace('_', ' ', $role));
+        $normalized = strtolower(str_replace([' ', '-'], '_', $role));
+        $label = $labels[$role] ?? $labels[$normalized] ?? ucwords(str_replace('_', ' ', $role));
         return format_acronyms($label);
+    }
+}
+
+if (!function_exists('matches_keyword_boundary')) {
+    /**
+     * Check if a keyword appears as a standalone token delimited by start/end, space, underscore, or hyphen.
+     * Prevents substring collisions such as "ga" matching "Direktur Legal".
+     */
+    function matches_keyword_boundary(string $haystack, string $keyword): bool
+    {
+        $needle = trim($keyword);
+        if ($haystack === '' || $needle === '') {
+            return false;
+        }
+
+        return preg_match('/(^|[\s_-])' . preg_quote($needle, '/') . '([\s_-]|$)/i', $haystack) === 1;
+    }
+}
+
+if (!function_exists('is_hr_department')) {
+    /**
+     * Dynamically determine if a department belongs to HR/HRGA using departments.director_role first.
+     */
+    function is_hr_department(?string $department): bool
+    {
+        $dept = trim((string) $department);
+        if ($dept === '') {
+            return false;
+        }
+
+        try {
+            $directorRole = \App\Models\Department::directorRoleFor($dept);
+            if ($directorRole && matches_keyword_boundary($directorRole, 'hr')) {
+                return true;
+            }
+        } catch (\Throwable) {
+            // Fallback to token matching when departments table is unavailable
+        }
+
+        foreach (['human resources', 'hrga', 'hrd', 'sdm', 'hr'] as $kw) {
+            if (matches_keyword_boundary($dept, $kw)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
+
+if (!function_exists('is_finance_department')) {
+    /**
+     * Dynamically determine if a department belongs to Finance/Accounting using departments.director_role first.
+     */
+    function is_finance_department(?string $department): bool
+    {
+        $dept = trim((string) $department);
+        if ($dept === '') {
+            return false;
+        }
+
+        try {
+            $directorRole = \App\Models\Department::directorRoleFor($dept);
+            if ($directorRole && matches_keyword_boundary($directorRole, 'finance')) {
+                return true;
+            }
+        } catch (\Throwable) {
+            // Fallback to token matching when departments table is unavailable
+        }
+
+        foreach (['finance', 'keuangan', 'accounting'] as $kw) {
+            if (matches_keyword_boundary($dept, $kw)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
 

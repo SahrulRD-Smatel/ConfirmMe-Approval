@@ -263,10 +263,7 @@
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
                                     @php
-                                        $financeApprovalDash = $document->approvals
-                                            ->where('approver_role', 'finance')
-                                            ->where('status', 'approved')
-                                            ->first(fn ($a) => $a->approved_amount !== null);
+                                        $financeApprovalDash = $document->getLatestFinanceApproval();
                                         $dashAmount = $financeApprovalDash
                                             ? (float) $financeApprovalDash->approved_amount
                                             : (($document->approval_type === 'loan' && isset($document->metadata['loan_amount']))

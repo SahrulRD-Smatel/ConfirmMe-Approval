@@ -801,6 +801,22 @@ class Document extends Model
     }
 
     /**
+     * Get the latest approved finance-step record that set an approved_amount.
+     * Matches role slugs dynamically (e.g. "finance", "role:finance", "Manager Finance"), excluding directors.
+     */
+    public function getLatestFinanceApproval(): ?DocumentApproval
+    {
+        $approvals = $this->relationLoaded('approvals')
+            ? $this->approvals->where('status', 'approved')->whereNotNull('approved_amount')
+            : $this->approvals()->where('status', 'approved')->whereNotNull('approved_amount')->get();
+
+        return $approvals->first(function (DocumentApproval $approval): bool {
+            $clean = preg_replace('/^(role:|hierarchy:)/', '', (string) $approval->approver_role);
+            return matches_keyword_boundary($clean, 'finance') && stripos($clean, 'direktur') === false;
+        });
+    }
+
+    /**
      * Get the user who requested revision
      */
     public function revisionRequester(): BelongsTo

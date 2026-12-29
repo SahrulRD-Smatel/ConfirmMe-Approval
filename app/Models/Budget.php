@@ -166,50 +166,93 @@ class Budget extends Model
             }
         }
 
-        if (empty($document->department)) {
-            return null;
-        }
-
-        $deptCandidates = [trim((string) $document->department)];
-        if (Schema::hasTable('departments')) {
-            $deptModel = Department::query()
-                ->whereRaw('LOWER(name) = ? OR LOWER(code) = ?', [
-                    mb_strtolower($deptCandidates[0]),
-                    mb_strtolower($deptCandidates[0]),
-                ])
-                ->first();
-            if ($deptModel) {
-                $deptCandidates = array_values(array_unique(array_filter([
-                    $deptCandidates[0],
-                    trim((string) $deptModel->name),
-                    trim((string) $deptModel->code),
-                ])));
-            }
-        }
-
-        $lowerCandidates = array_map(fn (string $d) => mb_strtolower($d), $deptCandidates);
-
-        $budget = self::active()
-            ->forYear($targetYear)
-            ->where(function ($q) use ($lowerCandidates) {
-                foreach ($lowerCandidates as $cand) {
-                    $q->orWhereRaw('LOWER(department) = ?', [$cand]);
+        if (!empty($document->department)) {
+            $deptCandidates = [trim((string) $document->department)];
+            if (Schema::hasTable('departments')) {
+                $deptModel = Department::query()
+                    ->whereRaw('LOWER(name) = ? OR LOWER(code) = ?', [
+                        mb_strtolower($deptCandidates[0]),
+                        mb_strtolower($deptCandidates[0]),
+                    ])
+                    ->first();
+                if ($deptModel) {
+                    $deptCandidates = array_values(array_unique(array_filter([
+                        $deptCandidates[0],
+                        trim((string) $deptModel->name),
+                        trim((string) $deptModel->code),
+                    ])));
                 }
-            })
-            ->first();
+            }
 
-        if (!$budget && $targetYear !== (int) date('Y')) {
+            $lowerCandidates = array_map(fn (string $d) => mb_strtolower($d), $deptCandidates);
+
             $budget = self::active()
-                ->forYear((int) date('Y'))
+                ->forYear($targetYear)
                 ->where(function ($q) use ($lowerCandidates) {
                     foreach ($lowerCandidates as $cand) {
                         $q->orWhereRaw('LOWER(department) = ?', [$cand]);
                     }
                 })
                 ->first();
+
+            if (!$budget && $targetYear !== (int) date('Y')) {
+                $budget = self::active()
+                    ->forYear((int) date('Y'))
+                    ->where(function ($q) use ($lowerCandidates) {
+                        foreach ($lowerCandidates as $cand) {
+                            $q->orWhereRaw('LOWER(department) = ?', [$cand]);
+                        }
+                    })
+                    ->first();
+            }
+
+            if ($budget) {
+                return $budget;
+            }
         }
 
-        return $budget;
+        // Dynamic central pool fallback (configured via workflow_settings.default_budget_code — Zero Hardcoding)
+        return self::resolveDefaultPoolBudget($targetYear);
+    }
+
+    /**
+     * Resolve the optional shared/central pool budget configured in workflow_settings.default_budget_code.
+     */
+    public static function resolveDefaultPoolBudget(?int $targetYear = null): ?self
+    {
+        if (!Schema::hasTable('workflow_settings')) {
+            return null;
+        }
+
+        $configured = WorkflowSetting::get('default_budget_code', '');
+        $code = is_string($configured) ? trim($configured) : '';
+        if ($code === '') {
+            return null;
+        }
+
+        $lowerCode = mb_strtolower($code);
+        $year = $targetYear ?? (int) date('Y');
+
+        $pool = self::active()
+            ->forYear($year)
+            ->whereRaw('LOWER(code) = ?', [$lowerCode])
+            ->first();
+
+        if (!$pool && $year !== (int) date('Y')) {
+            $pool = self::active()
+                ->forYear((int) date('Y'))
+                ->whereRaw('LOWER(code) = ?', [$lowerCode])
+                ->first();
+        }
+
+        if (!$pool) {
+            $pool = self::active()
+                ->whereRaw('LOWER(code) = ?', [$lowerCode])
+                ->orderByDesc('fiscal_year')
+                ->first();
+        }
+
+        return $pool;
     }
 
     /**

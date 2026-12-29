@@ -84,66 +84,27 @@
                                 <span>{{ Auth::user()->name }}</span>
                                 @php
                                     $roles = Auth::user()->getRoleNames();
+                                    $roleWeights = \App\Models\WorkflowSetting::getRoleHierarchy();
 
-                                    // Define Role Weights (Higher = Higher Priority)
-                                    $roleWeights = [
-                                        'presiden_direktur' => 100,
-                                        'direktur_hr' => 90,
-                                        'direktur_finance' => 90,
-                                        'direktur_it' => 90,
-                                        'direktur_sales' => 90,
-                                        'direktur_operasional' => 90,
-                                        'manager' => 80,
-                                        'supervisor' => 70,
-                                        'hrd' => 60,
-                                        'hrd_coordinator' => 55,
-                                        'purchasing' => 52,
-                                        'finance' => 50,
-                                        'admin' => 40,
-                                        'staff' => 10,
-                                        'user' => 0,
-                                    ];
-
-                                    // Find highest weighted role
+                                    // Pick highest-priority role dynamically (admin always surfaces clearly)
                                     $navRole = 'user';
                                     $maxWeight = -1;
 
                                     foreach ($roles as $role) {
-                                        $weight = $roleWeights[$role] ?? 0;
+                                        $weight = $roleWeights[$role] ?? ($role === 'admin' ? 4 : 0);
                                         if ($weight > $maxWeight) {
                                             $maxWeight = $weight;
                                             $navRole = $role;
                                         }
                                     }
 
-                                    $navRoleBadge = match ($navRole) {
-                                        'admin' => 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300',
-                                        'presiden_direktur' => 'bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-300',
-                                        'direktur_hr', 'direktur_finance', 'direktur_it', 'direktur_sales', 'direktur_operasional' => 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-300',
-                                        'manager' => 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300',
-                                        'supervisor' => 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900 dark:text-cyan-300',
-                                        'hrd' => 'bg-pink-100 text-pink-700 dark:bg-pink-900 dark:text-pink-300',
-                                        'hrd_coordinator' => 'bg-rose-100 text-rose-700 dark:bg-rose-900 dark:text-rose-300',
-                                        'purchasing' => 'bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300',
-                                        'finance' => 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300',
-                                        default => 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300',
-                                    };
+                                    $navRoleBadge = $maxWeight >= 4 || $navRole === 'admin'
+                                        ? 'bg-primary-50 text-primary-700 border border-primary-200 dark:bg-primary-900/30 dark:text-primary-300 dark:border-primary-800'
+                                        : 'bg-gray-100 text-gray-700 border border-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600';
 
-                                    $navRoleLabel = match ($navRole) {
-                                        'presiden_direktur' => 'Presdir',
-                                        'direktur_hr' => 'Dir. HR',
-                                        'direktur_finance' => 'Dir. Finance',
-                                        'direktur_it' => 'Dir. IT',
-                                        'direktur_sales' => 'Dir. Sales',
-                                        'direktur_operasional' => 'Dir. Operasional',
-                                        'manager' => 'Manager ' . (Auth::user()->department ?? ''),
-                                        'supervisor' => 'SPV ' . (Auth::user()->department ?? ''),
-                                        'hrd' => 'Staff HRD',
-                                        'hrd_coordinator' => 'HRD Coordinator',
-                                        'purchasing' => 'Purchasing',
-                                        'finance' => 'Staff Finance',
-                                        default => ucfirst($navRole),
-                                    };
+                                    $navRoleLabel = in_array($navRole, ['manager', 'supervisor'], true) && Auth::user()->department
+                                        ? role_label($navRole) . ' ' . Auth::user()->department
+                                        : role_label($navRole);
                                 @endphp
                                 <span
                                     class="hidden sm:inline-flex items-center px-2 py-0.5 rounded text-xs font-medium {{ $navRoleBadge }}">

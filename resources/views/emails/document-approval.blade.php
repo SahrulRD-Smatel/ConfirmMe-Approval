@@ -114,11 +114,7 @@
                                                     <td style="padding: 8px 0; border-bottom: 1px solid #e5e7eb;">
                                                         <span style="font-size: 13px; color: #6b7280;">{{ __('Total Pengajuan') }}:</span>
                                                         @php
-                                                            $financeApproval = $document->approvals()
-                                                                ->where('status', 'approved')
-                                                                ->where('approver_role', 'finance')
-                                                                ->whereNotNull('approved_amount')
-                                                                ->first();
+                                                            $financeApproval = $document->getLatestFinanceApproval();
                                                             $budgetChanged = $financeApproval && (float) $financeApproval->approved_amount !== (float) $document->estimated_budget;
                                                         @endphp
                                                         <span

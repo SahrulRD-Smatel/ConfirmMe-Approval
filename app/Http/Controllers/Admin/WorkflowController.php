@@ -88,14 +88,33 @@ class WorkflowController extends Controller
         $oldHierarchy = WorkflowSetting::getRoleHierarchy();
         $oldFunctional = WorkflowSetting::getFunctionalRoles();
 
-        $defaultHierarchy = [
-            'staff' => 1, 'supervisor' => 2, 'purchasing' => 2, 'hrd_coordinator' => 2,
-            'manager' => 3, 'hrd' => 3, 'finance' => 3,
-            'direktur' => 4, 'direktur_hr' => 4, 'direktur_finance' => 4,
-            'direktur_it' => 4, 'direktur_sales' => 4, 'direktur_operasional' => 4,
-            'presiden_direktur' => 5,
-        ];
-        $defaultFunctional = ['finance', 'hrd', 'purchasing'];
+        $defaultHierarchy = [];
+        $defaultFunctional = [];
+        foreach (Role::orderBy('name')->pluck('name') as $roleName) {
+            if (matches_keyword_boundary($roleName, 'presiden') || matches_keyword_boundary($roleName, 'president')) {
+                $defaultHierarchy[$roleName] = 5;
+                $defaultFunctional[] = $roleName;
+            } elseif (matches_keyword_boundary($roleName, 'direktur') || matches_keyword_boundary($roleName, 'director')) {
+                $defaultHierarchy[$roleName] = 4;
+                $defaultFunctional[] = $roleName;
+            } elseif (matches_keyword_boundary($roleName, 'manager') || matches_keyword_boundary($roleName, 'mgr')) {
+                $defaultHierarchy[$roleName] = 3;
+                if (matches_keyword_boundary($roleName, 'hrga') || matches_keyword_boundary($roleName, 'hr') || matches_keyword_boundary($roleName, 'finance')) {
+                    $defaultFunctional[] = $roleName;
+                }
+            } elseif (matches_keyword_boundary($roleName, 'supervisor') || matches_keyword_boundary($roleName, 'spv') || matches_keyword_boundary($roleName, 'coordinator') || matches_keyword_boundary($roleName, 'ga') || matches_keyword_boundary($roleName, 'purchasing') || matches_keyword_boundary($roleName, 'operasional') || matches_keyword_boundary($roleName, 'internal')) {
+                $defaultHierarchy[$roleName] = 2;
+                if (!matches_keyword_boundary($roleName, 'supervisor') && !matches_keyword_boundary($roleName, 'spv')) {
+                    $defaultFunctional[] = $roleName;
+                }
+            } elseif (matches_keyword_boundary($roleName, 'finance') || matches_keyword_boundary($roleName, 'hrd')) {
+                $defaultHierarchy[$roleName] = 3;
+                $defaultFunctional[] = $roleName;
+            } else {
+                $defaultHierarchy[$roleName] = 1;
+            }
+        }
+        $defaultFunctional = array_values(array_unique($defaultFunctional));
 
         WorkflowSetting::set('role_hierarchy', $defaultHierarchy);
         WorkflowSetting::set('functional_roles', $defaultFunctional);

@@ -78,14 +78,14 @@ class SidebarServiceProvider extends ServiceProvider
 
                 // Finance badges based on permissions matching the sidebar (Zero Hardcoding)
                 if (feature_active('module_finance')) {
-                    if ($user->canAny(['create-po', 'manage-purchasing', 'view-finance-documents', 'print-po']) || $user->hasRole('finance')) {
+                    if ($user->canAny(['create-po', 'manage-purchasing', 'view-finance-documents', 'print-po']) || $user->hasAnyRole(['finance', 'Manager Finance'])) {
                         $data['pendingPOCount'] = \App\Models\Document::where('status', 'approved')
                             ->whereIn('approval_type', ['po', 'po_internal'])
                             ->whereDoesntHave('purchaseOrder')
                             ->count();
                     }
 
-                    if ($user->canAny(['create-invoice', 'view-finance-documents', 'print-invoice']) || $user->hasRole('finance')) {
+                    if ($user->canAny(['create-invoice', 'view-finance-documents', 'print-invoice']) || $user->hasAnyRole(['finance', 'Manager Finance'])) {
                         $data['pendingInvoiceCount'] = \App\Models\Document::where('status', 'approved')
                             ->where('approval_type', 'invoice')
                             ->whereDoesntHave('invoice')
@@ -93,7 +93,7 @@ class SidebarServiceProvider extends ServiceProvider
                     }
                 }
 
-                if (feature_active('module_loan') && ($user->canAny(['manage-budget', 'create-invoice', 'manage-purchasing']) || $user->hasRole('finance'))) {
+                if (feature_active('module_loan') && ($user->canAny(['manage-budget', 'create-invoice', 'manage-purchasing']) || $user->hasAnyRole(['finance', 'Manager Finance']))) {
                     $data['pendingLoanCount'] = \App\Models\EmployeeLoan::where('status', 'pending_disbursement')->count();
                 }
 
@@ -148,8 +148,7 @@ class SidebarServiceProvider extends ServiceProvider
         }
 
         // Manager non-HR
-        $userDept = strtolower(trim((string)$user->department));
-        $isHR = in_array($userDept, ['human resources', 'hrd', 'sdm', 'hr']);
+        $isHR = is_hr_department($user->department) || $user->hasAnyRole(['manager_hrga', 'hrd', 'hrd_coordinator', 'direktur_hr']);
         if ($user->hasRole('manager') && !$isHR) {
             return (clone $baseQuery)
                 ->whereIn('status', ['pending', 'pending_supervisor', 'pending_manager'])
@@ -157,8 +156,8 @@ class SidebarServiceProvider extends ServiceProvider
                 ->count();
         }
 
-        // HR Manager
-        if ($user->hasRole('manager') && $isHR) {
+        // HR Manager (manager in HR/HRGA or manager_hrga role)
+        if ($user->hasRole('manager_hrga') || ($user->hasRole('manager') && $isHR)) {
             return (clone $baseQuery)
                 ->where(function ($q) use ($user) {
                     $q->whereIn('status', ['pending_hr', 'pending_hr_final', 'pending_hrd'])

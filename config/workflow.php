@@ -131,7 +131,7 @@ return [
         'only' => ['*'],
         'po' => ['*'],
         'po_internal' => ['*'],
-        'invoice' => ['Finance'],
+        'invoice' => ['Finance', 'Finance & Accounting'],
         'loan' => ['*'],
     ],
 

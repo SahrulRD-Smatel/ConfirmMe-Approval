@@ -300,10 +300,22 @@ class DashboardController extends Controller
     {
         $alerts = [];
 
-        // Low budget alerts (< 20% remaining)
+        // Low budget alerts (< 20% remaining) — skip unconfigured/inactive zero-amount draft budgets
         foreach ($budgets as $budget) {
+            if ((float) $budget->total_amount <= 0) {
+                if ($budget->is_active) {
+                    $alerts[] = [
+                        'type' => 'info',
+                        'icon' => 'information-circle',
+                        'message' => "Budget {$budget->department} ({$budget->code}) belum memiliki nominal pagu.",
+                        'department' => $budget->department,
+                    ];
+                }
+                continue;
+            }
+
             $remaining = $budget->total_amount - $budget->used_amount - $budget->committed_budget;
-            $percentage = $budget->total_amount > 0 ? ($remaining / $budget->total_amount) * 100 : 0;
+            $percentage = ($remaining / $budget->total_amount) * 100;
 
             if ($percentage < 20 && $percentage >= 0) {
                 $alerts[] = [
@@ -363,11 +375,23 @@ class DashboardController extends Controller
                 ->values();
 
             if ($missingBudgetDepts->isNotEmpty()) {
-                $alerts[] = [
-                    'type' => 'info',
-                    'icon' => 'banknotes',
-                    'message' => 'Departemen belum memiliki anggaran aktif ' . date('Y') . ': ' . $missingBudgetDepts->implode(', '),
-                ];
+                $poolBudget = Budget::resolveDefaultPoolBudget((int) date('Y'));
+                if ($poolBudget) {
+                    $alerts[] = [
+                        'type' => 'info',
+                        'icon' => 'banknotes',
+                        'message' => __('Departemen tanpa anggaran sendiri menggunakan budget terpusat :code (:dept).', [
+                            'code' => $poolBudget->code,
+                            'dept' => $poolBudget->department ?? '-',
+                        ]),
+                    ];
+                } else {
+                    $alerts[] = [
+                        'type' => 'info',
+                        'icon' => 'banknotes',
+                        'message' => 'Departemen belum memiliki anggaran aktif ' . date('Y') . ': ' . $missingBudgetDepts->implode(', '),
+                    ];
+                }
             }
         }
 

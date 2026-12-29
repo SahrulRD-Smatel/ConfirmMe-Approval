@@ -89,11 +89,7 @@
                         <div class="pt-4 border-t border-gray-200/80 dark:border-gray-700/80">
                             <p class="text-sm text-gray-500 dark:text-gray-400 mb-2">{{ __('Nilai Dokumen') }}</p>
                             @php
-                                $financeApproval = $document->approvals()
-                                    ->where('status', 'approved')
-                                    ->where('approver_role', 'finance')
-                                    ->whereNotNull('approved_amount')
-                                    ->first();
+                                $financeApproval = $document->getLatestFinanceApproval();
                                 $budgetChanged = $financeApproval && (float) $financeApproval->approved_amount !== (float) $document->estimated_budget;
                             @endphp
 

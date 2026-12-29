@@ -43,8 +43,23 @@
 
                         <div>
                             <label class="mb-1.5 block text-xs font-bold uppercase tracking-[0.1em] text-gray-600 dark:text-gray-300">{{ __('Departemen') }} <span class="text-danger-500">*</span></label>
-                            <input type="text" name="department" value="{{ old('department', $budget->department ?? '') }}" required
+                            @php
+                                $budgetDeptValue = old('department', $budget->department ?? '');
+                                $activeDepartments = \App\Models\Department::allActive();
+                                $deptNames = $activeDepartments->pluck('name')->all();
+                            @endphp
+                            <select name="department" required
                                 class="block h-11 w-full rounded-xl border-gray-300 text-sm shadow-sm focus:border-primary-500 focus:ring-primary-500/20 dark:border-gray-600 dark:bg-gray-700 dark:text-white">
+                                <option value="">{{ __('Pilih Departemen') }}</option>
+                                @foreach($activeDepartments as $dept)
+                                    <option value="{{ $dept->name }}" {{ $budgetDeptValue === $dept->name ? 'selected' : '' }}>
+                                        {{ $dept->name }}
+                                    </option>
+                                @endforeach
+                                @if($budgetDeptValue !== '' && !in_array($budgetDeptValue, $deptNames, true))
+                                    <option value="{{ $budgetDeptValue }}" selected>{{ $budgetDeptValue }} ({{ __('Nonaktif/Legacy') }})</option>
+                                @endif
+                            </select>
                         </div>
                     </div>
                 </x-ui.card>

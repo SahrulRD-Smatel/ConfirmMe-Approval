@@ -81,6 +81,7 @@ class UserController extends Controller
             'password' => Hash::make($validated['password']),
             'employee_id' => $validated['employee_id'],
             'department' => $validated['department'],
+            'division' => $validated['department'],
             'position' => $validated['position'],
             'phone' => $validated['phone'],
             'is_active' => true,
@@ -162,11 +163,13 @@ class UserController extends Controller
 
         $before = $this->snapshot($user);
 
+        $deptChanged = $user->department !== $validated['department'];
         $user->update([
             'name' => $validated['name'],
             'email' => $validated['email'],
             'employee_id' => $validated['employee_id'],
             'department' => $validated['department'],
+            'division' => $deptChanged || empty($user->division) ? $validated['department'] : $user->division,
             'position' => $validated['position'],
             'phone' => $validated['phone'],
         ]);
