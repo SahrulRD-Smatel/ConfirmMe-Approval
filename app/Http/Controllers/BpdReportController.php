@@ -47,10 +47,11 @@ class BpdReportController extends Controller
         $availableYears = BpdPeriod::query()
             ->select('year')
             ->distinct()
-            ->orderByDesc('year')
             ->pluck('year')
-            ->push(now()->year)
+            ->merge(Schema::hasTable('budgets') ? Budget::query()->select('fiscal_year')->distinct()->pluck('fiscal_year') : [])
+            ->merge(range(now()->year - 5, now()->year + 1))
             ->push($year)
+            ->map(fn ($y) => (int) $y)
             ->unique()
             ->sortDesc()
             ->values();

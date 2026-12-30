@@ -321,7 +321,7 @@
                             <x-ui.button type="button" @click="openNewTopup()" variant="secondary" icon="banknotes" size="sm">
                                 {{ __('Tambah Anggaran') }}
                             </x-ui.button>
-                            <x-ui.button type="button" @click="showImportModal = true" variant="secondary" icon="arrow-down-tray" size="sm">
+                            <x-ui.button type="button" @click="showImportModal = true" variant="secondary" icon="arrow-up-tray" size="sm">
                                 {{ __('Impor Excel') }}
                             </x-ui.button>
                             <x-ui.button type="button" @click="showPeriodModal = true" variant="secondary" icon="adjustments-horizontal" size="sm">
@@ -665,7 +665,7 @@
                         @if($canManageBpd && !$isClosed)
                             <div class="mt-4 flex flex-wrap justify-center gap-2">
                                 <x-ui.button type="button" @click="openNewExpense()" size="sm" icon="plus">{{ __('Tambah Pengeluaran') }}</x-ui.button>
-                                <x-ui.button type="button" @click="showImportModal = true" variant="secondary" size="sm" icon="arrow-down-tray">{{ __('Impor dari Excel') }}</x-ui.button>
+                                <x-ui.button type="button" @click="showImportModal = true" variant="secondary" size="sm" icon="arrow-up-tray">{{ __('Impor dari Excel') }}</x-ui.button>
                             </div>
                         @endif
                     </div>
