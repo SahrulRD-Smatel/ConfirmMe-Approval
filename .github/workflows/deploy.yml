@@ -65,11 +65,22 @@ jobs:
           mkdir -p ~/.ssh
           printf '%s\n' "${CPANEL_SSH_KEY}" | tr -d '\r' > ~/.ssh/id_rsa
           chmod 600 ~/.ssh/id_rsa
+
+          # Validate private key format & ensure no passphrase (never prints key contents)
+          if ! ssh-keygen -y -P "" -f ~/.ssh/id_rsa >/dev/null 2>&1; then
+            echo "::error::CPANEL_SSH_KEY tidak valid, berupa public key/.ppk, atau masih memakai passphrase."
+            exit 1
+          fi
+
           ssh-keyscan -T 15 -p "${SSH_PORT}" "${CPANEL_HOST}" >> ~/.ssh/known_hosts 2>/dev/null || true
           cat << 'EOF' > ~/.ssh/config
           Host *
             StrictHostKeyChecking no
             UserKnownHostsFile /dev/null
+            BatchMode yes
+            IdentitiesOnly yes
+            PubkeyAcceptedAlgorithms +ssh-rsa
+            HostKeyAlgorithms +ssh-rsa
             ServerAliveInterval 60
             ServerAliveCountMax 10
           EOF
