@@ -1,0 +1,43 @@
+name: DB Integrity Watch (Sahrul Ramadhani)
+
+on:
+  schedule:
+    # Setiap 6 jam UTC (01:00, 07:00, 13:00, 19:00 WIB)
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      print_baseline:
+        description: 'Tampilkan JSON kandidat baseline baru di log & summary (tanpa PII)'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-integrity-watch
+  cancel-in-progress: false
+
+jobs:
+  check-db-integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify DB Integrity Against Baseline
+        env:
+          DB_WATCH_URL: ${{ secrets.DB_WATCH_URL }}
+          DB_WATCH_TOKEN: ${{ secrets.DB_WATCH_TOKEN }}
+          PRINT_BASELINE: ${{ inputs.print_baseline || 'false' }}
+        run: node .github/scripts/check_db_watch.mjs

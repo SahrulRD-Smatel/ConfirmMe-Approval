@@ -1,0 +1,73 @@
+{
+  "baseline_captured_at": "2026-12-30T11:19:17+07:00",
+  "schema_hash": "f6c062295936184119c7743fa05a705132a2746e5083bfc542dd13144512b02c",
+  "security_counts": {
+    "users": 157,
+    "roles": 12,
+    "permissions": 40,
+    "role_has_permissions": 127,
+    "model_has_roles": 157,
+    "model_has_permissions": 0,
+    "departments": 15,
+    "workflow_settings": 6,
+    "document_templates": 9,
+    "system_features": 6,
+    "budgets": 18,
+    "documents": 0,
+    "document_approvals": 0,
+    "audit_logs": 301,
+    "purchase_orders": 0,
+    "invoices": 0,
+    "bpd_periods": 0,
+    "bpd_topups": 0,
+    "bpd_expenses": 0
+  },
+  "monotonic_tables": [
+    "audit_logs",
+    "documents",
+    "document_approvals",
+    "purchase_orders",
+    "invoices",
+    "bpd_periods",
+    "bpd_topups",
+    "bpd_expenses"
+  ],
+  "users": {
+    "total": 157,
+    "active": 157,
+    "soft_deleted": 0,
+    "max_id": 198,
+    "state_hash": "17833dcf97befd3cece08d401b5ddb5272e2d56b96644047791247c1c991f2f4"
+  },
+  "rbac": {
+    "roles_hash": "1194d0cd2db47791deff5ea7efad119df3bd1ab1635b790fe2b5f36d8f70e66b",
+    "role_permissions_hash": "09ac156aae5a62220f9ad9306848ce04328f17aad03e16ae21ef3156cc50365a",
+    "direct_permissions_count": 0,
+    "direct_permissions_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "role_assignments_hash": "cab5e44cd6ed3d010f6f2d32948bd10759c1627f247d1103e86f5252171d26c6",
+    "users_by_role": {
+      "admin": 1,
+      "admin_operasional": 1,
+      "Direktur Legal": 1,
+      "direktur_it": 2,
+      "direktur_sales": 1,
+      "hrd_coordinator": 1,
+      "IT Internal": 1,
+      "manager": 8,
+      "manager_hrga": 1,
+      "staff": 121,
+      "Staff GA": 1,
+      "supervisor": 18
+    }
+  },
+  "audit_logs": {
+    "total": 301,
+    "max_id": 301
+  },
+  "config_hashes": {
+    "workflow_settings": "caa2cb57b004d82023693881c97657dcc5a8fd52981174d69b6b033548c39f1a",
+    "system_features": "dffab17b9e97a8de54a42fe809bee5d432964058142ab31062c5ecfd2df1667c",
+    "departments": "313e570fbdc7394580ac2e93299038da9001214cf3c6fd0600c5478a40f735ff",
+    "document_templates": "2d19aa7fa229cba96ea314d1116f4392ca60377dffd421672a7c9ba4cd356c58"
+  }
+}
