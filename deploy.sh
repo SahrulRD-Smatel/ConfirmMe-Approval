@@ -90,6 +90,9 @@ echo "============================================================"
 echo "🧹 Step 2/6 - Clearing Laravel Caches"
 echo "============================================================"
 
+# Hapus cache bootstrap lama (mencegah error provider dev-only seperti Laravel\Pail\PailServiceProvider)
+rm -f bootstrap/cache/packages.php bootstrap/cache/services.php bootstrap/cache/config.php bootstrap/cache/routes-*.php bootstrap/cache/events.php
+php artisan package:discover --no-interaction
 php artisan optimize:clear
 
 echo ""
