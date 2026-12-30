@@ -1,6 +1,6 @@
 {
-  "baseline_captured_at": "2026-12-30T11:19:17+07:00",
-  "schema_hash": "f6c062295936184119c7743fa05a705132a2746e5083bfc542dd13144512b02c",
+  "baseline_captured_at": "2026-12-30T11:53:03+07:00",
+  "schema_hash": "eb1855de20ea92aa53943bda6954d09fa17d93dd1d55159761efcd73dadfc9df",
   "security_counts": {
     "users": 157,
     "roles": 12,
@@ -20,7 +20,9 @@
     "invoices": 0,
     "bpd_periods": 0,
     "bpd_topups": 0,
-    "bpd_expenses": 0
+    "bpd_expenses": 0,
+    "integration_idempotency_keys": 0,
+    "integration_outbox_events": 0
   },
   "monotonic_tables": [
     "audit_logs",
