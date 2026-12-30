@@ -7,7 +7,8 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ __('Login') }} - {{ config('app.name', 'ConfirmMe') }}</title>
 
-    <link rel="stylesheet" href="{{ asset('css/auth-login.css') }}">
+    <link rel="stylesheet"
+        href="{{ asset('css/auth-login.css') }}?v={{ file_exists(public_path('css/auth-login.css')) ? filemtime(public_path('css/auth-login.css')) : 1 }}">
 </head>
 
 <body>
@@ -67,8 +68,8 @@
                     <div class="form-group">
                         <label for="password">{{ __('Password') }} <span>*</span></label>
                         <div class="input-wrapper">
-                            <input type="password" id="password" name="password" placeholder="{{ __('Masukkan password') }}"
-                                required autocomplete="current-password">
+                            <input type="password" id="password" name="password"
+                                placeholder="{{ __('Masukkan password') }}" required autocomplete="current-password">
                             <svg class="input-icon" width="20" height="20" viewBox="0 0 24 24" fill="none"
                                 stroke="currentColor" stroke-width="2" aria-hidden="true">
                                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
@@ -83,9 +84,10 @@
                                     <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                                     <circle cx="12" cy="12" r="3" />
                                 </svg>
-                                <svg id="eyeClosedIcon" class="is-hidden" width="20" height="20" viewBox="0 0 24 24" fill="none"
-                                    stroke="currentColor" stroke-width="2" aria-hidden="true">
-                                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                                <svg id="eyeClosedIcon" class="is-hidden" width="20" height="20" viewBox="0 0 24 24"
+                                    fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                    <path
+                                        d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
                                     <line x1="1" y1="1" x2="23" y2="23" />
                                 </svg>
                             </button>
@@ -99,7 +101,7 @@
                             <span>{{ __('Ingat saya') }}</span>
                         </label>
                         {{-- @if (Route::has('password.request'))
-                            <a href="{{ route('password.request') }}" class="forgot-password">Lupa password?</a>
+                        <a href="{{ route('password.request') }}" class="forgot-password">Lupa password?</a>
                         @endif --}}
                     </div>
 
@@ -192,8 +194,9 @@
                 {{-- Hero Text --}}
                 <div class="hero-text">
                     <h2>Document Approval System</h2>
-                    <p>{{ __('Kelola persetujuan dokumen dengan') }} <span class="highlight">{{ __('Mudah') }}</span>, <span
-                            class="highlight">{{ __('Transparan') }}</span>, {{ __('dan') }} <span class="highlight">{{ __('Profesional') }}</span></p>
+                    <p>{{ __('Kelola persetujuan dokumen dengan') }} <span class="highlight">{{ __('Mudah') }}</span>,
+                        <span class="highlight">{{ __('Transparan') }}</span>, {{ __('dan') }} <span
+                            class="highlight">{{ __('Profesional') }}</span></p>
                 </div>
 
                 {{-- Features --}}
