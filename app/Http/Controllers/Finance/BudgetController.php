@@ -21,15 +21,19 @@ class BudgetController extends Controller
     {
         $budgets = Budget::with('creator')
             ->when($request->filled('year'), function ($q) use ($request) {
-                $q->where('fiscal_year', $request->year);
+                $q->where('fiscal_year', (int) $request->year);
             })
             ->when($request->filled('department'), function ($q) use ($request) {
                 $q->where('department', $request->department);
             })
             ->when($request->filled('status'), function ($q) use ($request) {
-                $q->where('is_active', $request->status === 'active');
+                if (in_array($request->status, ['active', 'inactive'], true)) {
+                    $q->where('is_active', $request->status === 'active');
+                }
             })
-            ->latest()
+            ->orderByDesc('fiscal_year')
+            ->orderByDesc('is_active')
+            ->orderBy('department')
             ->paginate(20)
             ->withQueryString();
 
@@ -39,13 +43,40 @@ class BudgetController extends Controller
         $availableBudget = max(0, $totalBudget - $usedBudget - $committedBudget);
         $activeBudgets = Budget::where('is_active', true)->count();
 
+        $availableYears = Budget::query()
+            ->select('fiscal_year')
+            ->distinct()
+            ->orderByDesc('fiscal_year')
+            ->pluck('fiscal_year')
+            ->push((int) date('Y'))
+            ->unique()
+            ->sortDesc()
+            ->values();
+
+        $availableDepartments = Budget::query()
+            ->whereNotNull('department')
+            ->where('department', '!=', '')
+            ->select('department')
+            ->distinct()
+            ->orderBy('department')
+            ->pluck('department');
+
+        $defaultBudgetCode = '';
+        if (Schema::hasTable('workflow_settings')) {
+            $rawDefault = \App\Models\WorkflowSetting::get('default_budget_code');
+            $defaultBudgetCode = is_string($rawDefault) ? trim($rawDefault) : '';
+        }
+
         return view('finance.budgets.index', compact(
             'budgets',
             'totalBudget',
             'committedBudget',
             'usedBudget',
             'availableBudget',
-            'activeBudgets'
+            'activeBudgets',
+            'availableYears',
+            'availableDepartments',
+            'defaultBudgetCode'
         ));
     }
 
@@ -148,7 +179,7 @@ class BudgetController extends Controller
         Budget::create([
             ...$validated,
             'created_by' => auth()->id(),
-            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
+            'is_active' => $request->boolean('is_active'),
         ]);
 
         return redirect()->route('finance.budgets.index')
@@ -160,7 +191,7 @@ class BudgetController extends Controller
      */
     public function show(Budget $budget)
     {
-        return view('finance.budgets.show', compact('budget'));
+        return redirect()->route('finance.budgets.edit', $budget);
     }
 
     /**

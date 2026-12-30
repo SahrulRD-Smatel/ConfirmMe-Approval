@@ -67,15 +67,21 @@
                         @csrf
                         <input type="hidden" name="section" value="role_hierarchy">
                         
+                        @if($errors->has('hierarchy') || $errors->has('hierarchy.*'))
+                            <div class="mb-3 rounded-lg border border-danger-200 bg-danger-50 px-3 py-2 text-xs text-danger-700 dark:border-danger-800 dark:bg-danger-900/20 dark:text-danger-300">
+                                {{ $errors->first('hierarchy') ?: $errors->first('hierarchy.*') }}
+                            </div>
+                        @endif
+
                         <div class="space-y-2 max-h-[460px] overflow-y-auto pr-1">
                             @php
                                 $sortedHierarchy = collect($roleHierarchy)->sortDesc();
                             @endphp
                             @foreach($sortedHierarchy as $role => $level)
-                            <div class="flex items-center justify-between gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition">
+                            <div x-data="{ lvl: {{ (int) old('hierarchy.' . $role, $level) }} }" class="flex items-center justify-between gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition">
                                 <div class="flex items-center gap-3 min-w-0">
                                     <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-xs font-semibold bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-600 shrink-0">
-                                        Lvl {{ $level }}
+                                        Lvl <span class="ml-0.5" x-text="lvl">{{ (int) old('hierarchy.' . $role, $level) }}</span>
                                     </span>
                                     <div class="min-w-0">
                                         <p class="text-sm font-semibold text-gray-900 dark:text-white truncate">
@@ -87,7 +93,7 @@
 
                                 <div class="flex items-center gap-1.5 shrink-0">
                                     <span class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ __('Level:') }}</span>
-                                    <input type="number" name="hierarchy[{{ $role }}]" value="{{ $level }}" min="1" max="10"
+                                    <input type="number" name="hierarchy[{{ $role }}]" x-model="lvl" value="{{ old('hierarchy.' . $role, $level) }}" min="1" max="10"
                                         class="w-16 text-center text-sm font-bold border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:ring-primary-500 focus:border-primary-500 shadow-xs">
                                 </div>
                             </div>

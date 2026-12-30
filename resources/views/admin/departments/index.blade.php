@@ -31,15 +31,15 @@
                             @csrf
                             <div>
                                 <label class="mb-2 block text-xs font-bold uppercase tracking-[0.12em] text-gray-500 dark:text-gray-400">{{ __('Nama Departemen') }} <span class="text-red-500">*</span></label>
-                                <input type="text" name="name" value="{{ old('name') }}" required placeholder="{{ __('contoh: Marketing') }}"
+                                <input type="text" name="name" value="{{ old('edit_department_id') ? '' : old('name') }}" required placeholder="{{ __('contoh: Marketing') }}"
                                     class="h-11 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
-                                @error('name')<p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>@enderror
+                                @if(!old('edit_department_id'))@error('name')<p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>@enderror @endif
                             </div>
                             <div>
                                 <label class="mb-2 block text-xs font-bold uppercase tracking-[0.12em] text-gray-500 dark:text-gray-400">{{ __('Kode') }} <span class="text-red-500">*</span></label>
-                                <input type="text" name="code" value="{{ old('code') }}" required placeholder="{{ __('contoh: MKT') }}" maxlength="20"
+                                <input type="text" name="code" value="{{ old('edit_department_id') ? '' : old('code') }}" required placeholder="{{ __('contoh: MKT') }}" maxlength="20"
                                     class="h-11 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm uppercase text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
-                                @error('code')<p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>@enderror
+                                @if(!old('edit_department_id'))@error('code')<p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>@enderror @endif
                             </div>
                             <div>
                                 <label class="mb-2 block text-xs font-bold uppercase tracking-[0.12em] text-gray-500 dark:text-gray-400">{{ __('Direktur Role') }}</label>
@@ -86,7 +86,11 @@
 
                 <div class="divide-y divide-gray-200/80 dark:divide-gray-800/80">
                     @forelse($departments as $dept)
-                        <article class="group px-5 py-4 transition-colors hover:bg-primary-50/30 dark:hover:bg-primary-900/10 sm:px-6" x-data="{ editing: false }">
+                        @php
+                            $deptUserCount = (int) ($userCountsByDept[$dept->name] ?? 0);
+                            $isEditingThis = (string) old('edit_department_id') === (string) $dept->id && $errors->any();
+                        @endphp
+                        <article class="group px-5 py-4 transition-colors hover:bg-primary-50/30 dark:hover:bg-primary-900/10 sm:px-6" x-data="{ editing: {{ $isEditingThis ? 'true' : 'false' }} }">
                             {{-- View Mode --}}
                             <div x-show="!editing" class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                                 <div class="flex min-w-0 items-center gap-3">
@@ -107,7 +111,7 @@
                                                 <span class="italic">{{ __('Tanpa direktur') }}</span>
                                             @endif
                                             <span class="text-gray-300 dark:text-gray-700">•</span>
-                                            <span>{{ \App\Models\User::where('department', $dept->name)->count() }} {{ __('user') }}</span>
+                                            <span>{{ $deptUserCount }} {{ __('user') }}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -117,7 +121,7 @@
                                         <x-icon name="pencil-square" class="h-4 w-4" />
                                         <span>{{ __('Edit') }}</span>
                                     </button>
-                                    @if(\App\Models\User::where('department', $dept->name)->count() === 0)
+                                    @if($deptUserCount === 0)
                                         <form action="{{ route('admin.departments.destroy', $dept) }}" method="POST"
                                             onsubmit="confirmAction(event, '{{ __('Hapus departemen') }} {{ $dept->name }}?')">
                                             @csrf @method('DELETE')
@@ -134,16 +138,19 @@
                             <form x-show="editing" x-cloak action="{{ route('admin.departments.update', $dept) }}" method="POST"
                                 class="rounded-2xl border border-primary-200/80 bg-primary-50/40 p-4 dark:border-primary-800/60 dark:bg-primary-900/10">
                                 @csrf @method('PUT')
+                                <input type="hidden" name="edit_department_id" value="{{ $dept->id }}">
                                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                                     <div>
                                         <label class="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-gray-500">{{ __('Nama') }}</label>
-                                        <input type="text" name="name" value="{{ $dept->name }}" required
+                                        <input type="text" name="name" value="{{ $isEditingThis ? old('name', $dept->name) : $dept->name }}" required
                                             class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                                        @if($isEditingThis)@error('name')<p class="mt-1 text-xs text-danger-600">{{ $message }}</p>@enderror @endif
                                     </div>
                                     <div>
                                         <label class="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-gray-500">{{ __('Kode') }}</label>
-                                        <input type="text" name="code" value="{{ $dept->code }}" required maxlength="20"
+                                        <input type="text" name="code" value="{{ $isEditingThis ? old('code', $dept->code) : $dept->code }}" required maxlength="20"
                                             class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm uppercase text-gray-900 outline-none focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                                        @if($isEditingThis)@error('code')<p class="mt-1 text-xs text-danger-600">{{ $message }}</p>@enderror @endif
                                     </div>
                                     <div>
                                         <label class="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-gray-500">{{ __('Direktur Role') }}</label>
@@ -151,14 +158,16 @@
                                             class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
                                             <option value="">— {{ __('Tidak ada') }} —</option>
                                             @foreach($roles as $role)
-                                                <option value="{{ $role }}" {{ $dept->director_role === $role ? 'selected' : '' }}>{{ role_label($role) }}</option>
+                                                <option value="{{ $role }}" {{ ($isEditingThis ? old('director_role', $dept->director_role) : $dept->director_role) === $role ? 'selected' : '' }}>{{ role_label($role) }}</option>
                                             @endforeach
                                         </select>
+                                        @if($isEditingThis)@error('director_role')<p class="mt-1 text-xs text-danger-600">{{ $message }}</p>@enderror @endif
                                     </div>
                                     <div>
                                         <label class="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.12em] text-gray-500">{{ __('Urutan') }}</label>
-                                        <input type="number" name="sort_order" value="{{ $dept->sort_order }}" min="0"
+                                        <input type="number" name="sort_order" value="{{ $isEditingThis ? old('sort_order', $dept->sort_order) : $dept->sort_order }}" min="0"
                                             class="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none focus:border-primary-500 focus:ring-4 focus:ring-primary-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                                        @if($isEditingThis)@error('sort_order')<p class="mt-1 text-xs text-danger-600">{{ $message }}</p>@enderror @endif
                                     </div>
                                 </div>
                                 <div class="mt-4 flex flex-col gap-3 border-t border-primary-200/70 pt-3 sm:flex-row sm:items-center dark:border-primary-800/60">

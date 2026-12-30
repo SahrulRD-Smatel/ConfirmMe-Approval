@@ -24,11 +24,24 @@ class DashboardController extends Controller
     /**
      * Finance Dashboard - Control Center Keuangan
      */
-    public function index()
+    public function index(Request $request)
     {
-        abort_unless(auth()->user()->hasRole('finance') || auth()->user()->canAny(['manage-budget', 'create-po', 'create-invoice', 'manage-purchasing', 'view-finance-documents']), 403, 'Akses dashboard finance terbatas untuk tim pengelola keuangan.');
+        abort_unless(auth()->user()->canAny(['manage-budget', 'create-po', 'create-invoice', 'manage-purchasing', 'view-finance-documents']), 403, 'Akses dashboard finance terbatas untuk tim pengelola keuangan.');
 
-        $currentYear = (int) date('Y');
+        $availableYears = Budget::query()
+            ->select('fiscal_year')
+            ->distinct()
+            ->orderByDesc('fiscal_year')
+            ->pluck('fiscal_year')
+            ->push((int) date('Y'))
+            ->unique()
+            ->sortDesc()
+            ->values();
+
+        $currentYear = $request->filled('year') ? (int) $request->query('year') : (int) date('Y');
+        if ($currentYear < 2000 || $currentYear > 2100) {
+            $currentYear = (int) date('Y');
+        }
 
         // Document Stats (Zona A)
         $documentStats = $this->getDocumentStats();
@@ -57,7 +70,7 @@ class DashboardController extends Controller
         $approvalQueue = $this->getApprovalQueue();
 
         // Alerts
-        $alerts = $this->getAlerts($budgets, $bpdOverview);
+        $alerts = $this->getAlerts($budgets, $bpdOverview, $currentYear);
 
         // Outstanding Invoices
         $outstandingInvoices = Invoice::with(['document', 'purchaseOrder'])
@@ -124,6 +137,8 @@ class DashboardController extends Controller
         // Read-only BPD overview already prepared above
 
         return view('finance.dashboard', compact(
+            'currentYear',
+            'availableYears',
             'documentStats',
             'budgetKPIs',
             'budgets',
@@ -296,8 +311,9 @@ class DashboardController extends Controller
      *
      * @param  array<string, mixed>|null  $bpdOverview
      */
-    protected function getAlerts($budgets, ?array $bpdOverview = null): array
+    protected function getAlerts($budgets, ?array $bpdOverview = null, ?int $fiscalYear = null): array
     {
+        $fiscalYear = $fiscalYear ?? (int) date('Y');
         $alerts = [];
 
         // Low budget alerts (< 20% remaining) — skip unconfigured/inactive zero-amount draft budgets
@@ -375,7 +391,7 @@ class DashboardController extends Controller
                 ->values();
 
             if ($missingBudgetDepts->isNotEmpty()) {
-                $poolBudget = Budget::resolveDefaultPoolBudget((int) date('Y'));
+                $poolBudget = Budget::resolveDefaultPoolBudget($fiscalYear);
                 if ($poolBudget) {
                     $alerts[] = [
                         'type' => 'info',
@@ -389,7 +405,10 @@ class DashboardController extends Controller
                     $alerts[] = [
                         'type' => 'info',
                         'icon' => 'banknotes',
-                        'message' => 'Departemen belum memiliki anggaran aktif ' . date('Y') . ': ' . $missingBudgetDepts->implode(', '),
+                        'message' => __('Departemen belum memiliki anggaran aktif :year: :depts', [
+                            'year' => $fiscalYear,
+                            'depts' => $missingBudgetDepts->implode(', '),
+                        ]),
                     ];
                 }
             }

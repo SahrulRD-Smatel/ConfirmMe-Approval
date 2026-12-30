@@ -20,6 +20,16 @@ class WorkflowController extends Controller
         $allRoles = Role::orderBy('name')->pluck('name')->toArray();
         $roleLabels = config('workflow.role_labels', []);
 
+        // Ensure newly created roles appear in the hierarchy editor immediately (default level 1)
+        foreach ($allRoles as $roleName) {
+            if ($roleName === 'admin') {
+                continue;
+            }
+            if (!array_key_exists($roleName, $roleHierarchy)) {
+                $roleHierarchy[$roleName] = 1;
+            }
+        }
+
         return view('admin.workflow.index', compact(
             'roleHierarchy',
             'functionalRoles',

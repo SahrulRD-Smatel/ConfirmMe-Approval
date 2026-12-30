@@ -53,9 +53,19 @@
                         @php
                             $user = Auth::user();
                             $roles = $user->getRoleNames();
-                            $primaryRole = $roles->first() ?? 'user';
                             $roleHierarchyMap = \App\Models\WorkflowSetting::getRoleHierarchy();
-                            $badgeColor = (($roleHierarchyMap[$primaryRole] ?? 0) >= 4 || $primaryRole === 'admin')
+                            $primaryRole = 'user';
+                            $maxProfileWeight = -1;
+
+                            foreach ($roles as $candidateRole) {
+                                $candidateWeight = $roleHierarchyMap[$candidateRole] ?? ($candidateRole === 'admin' ? 4 : 0);
+                                if ($candidateWeight > $maxProfileWeight) {
+                                    $maxProfileWeight = $candidateWeight;
+                                    $primaryRole = $candidateRole;
+                                }
+                            }
+
+                            $badgeColor = ($maxProfileWeight >= 4 || $primaryRole === 'admin')
                                 ? 'bg-primary-50 text-primary-700 border border-primary-200 dark:bg-primary-900/30 dark:text-primary-300 dark:border-primary-800'
                                 : 'bg-gray-100 text-gray-700 border border-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600';
                             $roleLabel = role_label($primaryRole);

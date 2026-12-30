@@ -14,8 +14,13 @@ class DepartmentController extends Controller
     {
         $departments = Department::ordered()->get();
         $roles = Role::orderBy('name')->pluck('name');
+        $userCountsByDept = \App\Models\User::query()
+            ->selectRaw('department, COUNT(*) as total')
+            ->whereNotNull('department')
+            ->groupBy('department')
+            ->pluck('total', 'department');
 
-        return view('admin.departments.index', compact('departments', 'roles'));
+        return view('admin.departments.index', compact('departments', 'roles', 'userCountsByDept'));
     }
 
     public function store(Request $request)

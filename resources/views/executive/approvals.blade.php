@@ -8,7 +8,7 @@
                     {{ __('Approval Queue') }}
                 </h1>
                 <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                    {{ __('Dokumen menunggu persetujuan Presiden Direktur') }}
+                    {{ __('Dokumen menunggu persetujuan pimpinan / direktur') }}
                 </p>
             </div>
         </div>

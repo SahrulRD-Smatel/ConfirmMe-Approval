@@ -16,39 +16,39 @@
                     <div class="flex flex-wrap items-center gap-2">
                         {{-- Export PDF --}}
                         <a href="{{ route('attendance-admin.export-pdf', ['month' => $month, 'year' => $year, 'department' => $department]) }}"
-                           class="inline-flex items-center gap-1.5 px-3 py-2 bg-red-600 text-white text-xs font-medium rounded-xl hover:bg-red-700 transition shadow-soft"
+                           class="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-gray-300 text-gray-700 text-xs font-medium rounded-xl hover:bg-gray-50 transition shadow-xs"
                            id="btn-export-pdf">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="w-4 h-4 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                             </svg>
-                            PDF
+                            {{ __('PDF') }}
                         </a>
 
                         {{-- Export CSV --}}
                         <a href="{{ route('attendance-admin.export-csv', ['month' => $month, 'year' => $year, 'department' => $department]) }}"
-                           class="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-600 text-white text-xs font-medium rounded-xl hover:bg-emerald-700 transition shadow-soft"
+                           class="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-gray-300 text-gray-700 text-xs font-medium rounded-xl hover:bg-gray-50 transition shadow-xs"
                            id="btn-export-csv">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                             </svg>
-                            CSV
+                            {{ __('CSV') }}
                         </a>
 
                         {{-- Export XLSX --}}
                         <a href="{{ route('attendance-admin.export-xlsx', ['month' => $month, 'year' => $year, 'department' => $department]) }}"
-                           class="inline-flex items-center gap-1.5 px-3 py-2 bg-blue-600 text-white text-xs font-medium rounded-xl hover:bg-blue-700 transition shadow-soft"
+                           class="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-gray-300 text-gray-700 text-xs font-medium rounded-xl hover:bg-gray-50 transition shadow-xs"
                            id="btn-export-xlsx">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                             </svg>
-                            XLSX
+                            {{ __('XLSX') }}
                         </a>
 
                         {{-- Import Button (manage-attendance permission only) --}}
                         @can('manage-attendance')
                             <button type="button"
                                     onclick="document.getElementById('import-modal').classList.remove('hidden')"
-                                    class="inline-flex items-center gap-1.5 px-3 py-2 bg-amber-600 text-white text-xs font-medium rounded-xl hover:bg-amber-700 transition shadow-soft"
+                                    class="inline-flex items-center gap-1.5 px-3 py-2 bg-primary-600 text-white text-xs font-medium rounded-xl hover:bg-primary-700 transition shadow-xs"
                                     id="btn-import">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
@@ -61,19 +61,19 @@
 
                 {{-- Filters --}}
                 <form method="GET" class="flex flex-wrap items-center gap-2">
-                    <select name="month" class="rounded-xl border-gray-300 text-sm focus:border-primary-500 focus:ring-4 focus:ring-primary-500/20/10">
+                    <select name="month" class="rounded-xl border-gray-300 text-sm focus:border-primary-500 focus:ring-4 focus:ring-primary-500/20">
                         @for($m = 1; $m <= 12; $m++)
                             <option value="{{ $m }}" {{ $month == $m ? 'selected' : '' }}>
                                 {{ \Carbon\Carbon::create()->month($m)->translatedFormat('F') }}
                             </option>
                         @endfor
                     </select>
-                    <select name="year" class="rounded-xl border-gray-300 text-sm focus:border-primary-500 focus:ring-4 focus:ring-primary-500/20/10">
+                    <select name="year" class="rounded-xl border-gray-300 text-sm focus:border-primary-500 focus:ring-4 focus:ring-primary-500/20">
                         @for($y = now()->year + 2; $y >= now()->year - 5; $y--)
                             <option value="{{ $y }}" {{ $year == $y ? 'selected' : '' }}>{{ $y }}</option>
                         @endfor
                     </select>
-                    <select name="department" class="rounded-xl border-gray-300 text-sm focus:border-primary-500 focus:ring-4 focus:ring-primary-500/20/10">
+                    <select name="department" class="rounded-xl border-gray-300 text-sm focus:border-primary-500 focus:ring-4 focus:ring-primary-500/20">
                         <option value="">{{ __('Semua Departemen') }}</option>
                         @foreach($departments as $dept)
                             <option value="{{ $dept }}" {{ $department == $dept ? 'selected' : '' }}>{{ $dept }}</option>
@@ -89,44 +89,44 @@
         {{-- Import Summary --}}
         @if(session('import_summary'))
             @php $summary = session('import_summary'); @endphp
-            <div class="card-elevated overflow-hidden border border-green-200">
-                <div class="bg-green-600 px-6 py-4">
+            <div class="card-elevated overflow-hidden border border-gray-200">
+                <div class="bg-primary-600 px-6 py-4">
                     <div class="flex items-center gap-2 text-white">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
                         <h3 class="font-bold text-lg">{{ __('Import Selesai') }}</h3>
                     </div>
-                    <p class="text-green-100 text-xs mt-1">{{ $summary['file_name'] ?? 'file' }} ({{ $summary['file_size_kb'] ?? '0' }} KB)</p>
+                    <p class="text-primary-100 text-xs mt-1">{{ $summary['file_name'] ?? 'file' }} ({{ $summary['file_size_kb'] ?? '0' }} KB)</p>
                 </div>
                 <div class="p-6">
                     <div class="grid grid-cols-2 sm:grid-cols-5 gap-4">
-                        <div class="text-center p-3 bg-gray-50 rounded-xl">
+                        <div class="text-center p-3 bg-gray-50 border border-gray-200 rounded-xl">
                             <div class="text-2xl font-bold text-gray-900">{{ number_format($summary['total_rows'] ?? 0) }}</div>
-                            <div class="text-xs text-gray-500 mt-1 font-medium">Total Rows</div>
+                            <div class="text-xs text-gray-500 mt-1 font-medium">{{ __('Total Baris') }}</div>
                         </div>
-                        <div class="text-center p-3 bg-blue-50 rounded-xl">
-                            <div class="text-2xl font-bold text-blue-700">{{ number_format($summary['new_records'] ?? 0) }}</div>
-                            <div class="text-xs text-blue-600 mt-1 font-medium">New Records</div>
+                        <div class="text-center p-3 bg-gray-50 border border-gray-200 rounded-xl">
+                            <div class="text-2xl font-bold text-gray-900">{{ number_format($summary['new_records'] ?? 0) }}</div>
+                            <div class="text-xs text-gray-500 mt-1 font-medium">{{ __('Data Baru') }}</div>
                         </div>
-                        <div class="text-center p-3 bg-amber-50 rounded-xl">
-                            <div class="text-2xl font-bold text-amber-700">{{ number_format($summary['updated_records'] ?? 0) }}</div>
-                            <div class="text-xs text-amber-600 mt-1 font-medium">Updated Records</div>
+                        <div class="text-center p-3 bg-gray-50 border border-gray-200 rounded-xl">
+                            <div class="text-2xl font-bold text-gray-900">{{ number_format($summary['updated_records'] ?? 0) }}</div>
+                            <div class="text-xs text-gray-500 mt-1 font-medium">{{ __('Diperbarui') }}</div>
                         </div>
-                        <div class="text-center p-3 bg-gray-50 rounded-xl">
+                        <div class="text-center p-3 bg-gray-50 border border-gray-200 rounded-xl">
                             <div class="text-2xl font-bold text-gray-500">{{ number_format($summary['skipped_records'] ?? 0) }}</div>
-                            <div class="text-xs text-gray-400 mt-1 font-medium">Skipped Records</div>
+                            <div class="text-xs text-gray-500 mt-1 font-medium">{{ __('Dilewati') }}</div>
                         </div>
-                        <div class="text-center p-3 bg-red-50 rounded-xl">
-                            <div class="text-2xl font-bold text-red-600">{{ number_format($summary['failed_records'] ?? 0) }}</div>
-                            <div class="text-xs text-red-500 mt-1 font-medium">Failed Records</div>
+                        <div class="text-center p-3 bg-primary-50 border border-primary-200 rounded-xl">
+                            <div class="text-2xl font-bold text-primary-700">{{ number_format($summary['failed_records'] ?? 0) }}</div>
+                            <div class="text-xs text-primary-700 mt-1 font-medium">{{ __('Gagal') }}</div>
                         </div>
                     </div>
 
                     @if(session('import_errors') && count(session('import_errors')) > 0)
-                        <div class="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-xl">
-                            <p class="text-xs font-semibold text-amber-700 mb-2">{{ __('Detail baris yang dilewati:') }}</p>
-                            <ul class="text-xs text-amber-600 list-disc list-inside space-y-0.5 max-h-32 overflow-y-auto">
+                        <div class="mt-4 p-3 bg-gray-50 border border-gray-200 rounded-xl">
+                            <p class="text-xs font-semibold text-gray-700 mb-2">{{ __('Detail baris yang dilewati:') }}</p>
+                            <ul class="text-xs text-gray-600 list-disc list-inside space-y-0.5 max-h-32 overflow-y-auto">
                                 @foreach(session('import_errors') as $err)
                                     <li>{{ $err }}</li>
                                 @endforeach
@@ -170,32 +170,32 @@
                                 <td class="px-4 py-3 text-center text-gray-600">{{ $data['user']->department ?? '-' }}</td>
                                 <td class="px-4 py-3 text-center font-semibold text-gray-900">{{ $data['total_days'] }}</td>
                                 <td class="px-4 py-3 text-center">
-                                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-green-50 text-green-700 font-bold text-xs">
+                                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-gray-100 text-gray-800 font-bold text-xs">
                                         {{ $data['on_time'] }}
                                     </span>
                                 </td>
                                 <td class="px-4 py-3 text-center">
-                                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-full {{ $data['late'] > 0 ? 'bg-orange-50 text-orange-700' : 'bg-gray-50 text-gray-400' }} font-bold text-xs">
+                                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-full {{ $data['late'] > 0 ? 'bg-primary-50 text-primary-700 border border-primary-200' : 'bg-gray-50 text-gray-400' }} font-bold text-xs">
                                         {{ $data['late'] }}
                                     </span>
                                 </td>
                                 <td class="px-4 py-3 text-center">
-                                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-blue-50 text-blue-700 font-bold text-xs">
+                                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-gray-100 text-gray-700 font-bold text-xs">
                                         {{ $data['wfh'] }}
                                     </span>
                                 </td>
                                 <td class="px-4 py-3 text-center">
-                                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-full {{ $data['early_leave'] > 0 ? 'bg-yellow-50 text-yellow-700' : 'bg-gray-50 text-gray-400' }} font-bold text-xs">
+                                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-full {{ $data['early_leave'] > 0 ? 'bg-gray-200 text-gray-800' : 'bg-gray-50 text-gray-400' }} font-bold text-xs">
                                         {{ $data['early_leave'] }}
                                     </span>
                                 </td>
                                 <td class="px-4 py-3 text-center">
-                                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-full {{ $data['leave_annual'] > 0 ? 'bg-purple-50 text-purple-700' : 'bg-gray-50 text-gray-400' }} font-bold text-xs">
+                                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-full {{ $data['leave_annual'] > 0 ? 'bg-gray-200 text-gray-800' : 'bg-gray-50 text-gray-400' }} font-bold text-xs">
                                         {{ $data['leave_annual'] }}
                                     </span>
                                 </td>
                                 <td class="px-4 py-3 text-center">
-                                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-full {{ $data['leave_sick'] > 0 ? 'bg-pink-50 text-pink-700' : 'bg-gray-50 text-gray-400' }} font-bold text-xs">
+                                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-full {{ $data['leave_sick'] > 0 ? 'bg-primary-50 text-primary-700 border border-primary-200' : 'bg-gray-50 text-gray-400' }} font-bold text-xs">
                                         {{ $data['leave_sick'] }}
                                     </span>
                                 </td>
@@ -257,18 +257,18 @@
                         @csrf
 
                         {{-- Info Box --}}
-                        <div class="bg-blue-50 border border-blue-200 rounded-xl p-4">
+                        <div class="bg-gray-50 border border-gray-200 rounded-xl p-4">
                             <div class="flex items-start gap-2">
-                                <svg class="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="w-5 h-5 text-gray-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                 </svg>
-                                <div class="text-xs text-blue-700">
+                                <div class="text-xs text-gray-700">
                                     <p class="font-semibold mb-1">{{ __('Format kolom yang diharapkan:') }}</p>
-                                    <code class="text-[11px] bg-blue-100 px-1.5 py-0.5 rounded">employee_id, date, check_in_time, check_out_time, status, is_wfh, notes</code>
-                                    <ul class="mt-2 space-y-0.5 text-blue-600">
-                                        <li>• {{ __('Status:') }} <code class="bg-blue-100 px-1 rounded">on_time</code>, <code class="bg-blue-100 px-1 rounded">late</code>, <code class="bg-blue-100 px-1 rounded">wfh</code></li>
+                                    <code class="text-[11px] bg-gray-200 px-1.5 py-0.5 rounded">employee_id, date, check_in_time, check_out_time, status, is_wfh, notes</code>
+                                    <ul class="mt-2 space-y-0.5 text-gray-600">
+                                        <li>• {{ __('Status:') }} <code class="bg-gray-200 px-1 rounded">on_time</code>, <code class="bg-gray-200 px-1 rounded">late</code>, <code class="bg-gray-200 px-1 rounded">wfh</code></li>
                                         <li>• {{ __('Data yang sudah ada akan') }} <strong>{{ __('diperbarui/replace') }}</strong></li>
-                                        <li>• {{ __('Format tanggal:') }} <code class="bg-blue-100 px-1 rounded">YYYY-MM-DD</code></li>
+                                        <li>• {{ __('Format tanggal:') }} <code class="bg-gray-200 px-1 rounded">YYYY-MM-DD</code></li>
                                     </ul>
                                 </div>
                             </div>
@@ -299,7 +299,7 @@
                                               file:bg-primary-50 file:text-primary-700
                                               hover:file:bg-primary-100
                                               cursor-pointer border border-gray-200 rounded-xl
-                                              focus:outline-none focus:ring-4 focus:ring-primary-500/20/10 focus:border-primary-500">
+                                              focus:outline-none focus:ring-4 focus:ring-primary-500/20 focus:border-primary-500">
                             </div>
                             <p class="mt-1.5 text-xs text-gray-400">{{ __('Format: CSV, XLSX — Maksimal 5MB') }}</p>
                             @error('file')
@@ -315,7 +315,7 @@
                                 {{ __('Batal') }}
                             </button>
                             <button type="submit"
-                                    class="px-5 py-2.5 text-sm font-medium text-white bg-amber-600 rounded-xl hover:bg-amber-700 transition shadow-soft inline-flex items-center gap-2"
+                                    class="px-5 py-2.5 text-sm font-medium text-white bg-primary-600 rounded-xl hover:bg-primary-700 transition shadow-xs inline-flex items-center gap-2"
                                     id="btn-submit-import">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />

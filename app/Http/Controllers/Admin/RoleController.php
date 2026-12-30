@@ -14,18 +14,10 @@ class RoleController extends Controller
         'admin',
         'staff',
         'supervisor',
-        'hrd',
-        'direktur',
-        'finance',
-        'purchasing',
-        'direktur_operasional',
         'hrd_coordinator',
         'manager',
-        'direktur_hr',
-        'direktur_finance',
         'direktur_it',
         'direktur_sales',
-        'presiden_direktur',
     ];
 
     /**
@@ -138,36 +130,19 @@ class RoleController extends Controller
      */
     public function index()
     {
-        $hierarchy = [
-            'staff',
-            'ga',
-            'staff ga',
-            'it internal',
-            'admin_operasional',
-            'supervisor',
-            'hrd_coordinator',
-            'purchasing',
-            'finance',
-            'hrd',
-            'manager_hrga',
-            'manager finance',
-            'manager',
-            'direktur_operasional',
-            'direktur_hr',
-            'direktur_finance',
-            'direktur_it',
-            'direktur_sales',
-            'direktur legal',
-            'direktur',
-            'presiden_direktur',
-            'admin'
-        ];
+        $roleHierarchy = \App\Models\WorkflowSetting::getRoleHierarchy();
 
-        $roles = Role::with('permissions')->get()->sortBy(function($role) use ($hierarchy) {
-            $pos = array_search(strtolower($role->name), $hierarchy);
-            // Default position for custom roles not in hierarchy is 999
-            return $pos === false ? 999 : $pos;
-        });
+        $roles = Role::with('permissions')
+            ->withCount('users')
+            ->get()
+            ->sortBy(function ($role) use ($roleHierarchy) {
+                $weight = $role->name === 'admin'
+                    ? 999
+                    : (int) ($roleHierarchy[$role->name] ?? 0);
+
+                return sprintf('%04d_%s', $weight, strtolower($role->name));
+            })
+            ->values();
 
         $permGroups = $this->getGroupedPermissions();
 
@@ -217,8 +192,7 @@ class RoleController extends Controller
      */
     public function show(Role $role)
     {
-        $role->load('permissions', 'users');
-        return view('admin.roles.show', compact('role'));
+        return redirect()->route('admin.roles.edit', $role);
     }
 
     /**

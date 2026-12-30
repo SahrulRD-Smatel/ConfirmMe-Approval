@@ -195,10 +195,21 @@
                         <p class="text-sm font-medium text-gray-900 dark:text-white">{{ auth()->user()->name }}</p>
                         <p class="text-xs text-gray-500 dark:text-gray-400 truncate">{{ auth()->user()->email }}</p>
                         @php
-                            $currentRole = auth()->user()->getRoleNames()->first() ?? 'user';
+                            $topbarRoles = auth()->user()->getRoleNames();
                             $roleHierarchyMap = \App\Models\WorkflowSetting::getRoleHierarchy();
+                            $currentRole = 'user';
+                            $maxRoleWeight = -1;
+
+                            foreach ($topbarRoles as $candidateRole) {
+                                $candidateWeight = $roleHierarchyMap[$candidateRole] ?? ($candidateRole === 'admin' ? 4 : 0);
+                                if ($candidateWeight > $maxRoleWeight) {
+                                    $maxRoleWeight = $candidateWeight;
+                                    $currentRole = $candidateRole;
+                                }
+                            }
+
                             $displayRole = role_label($currentRole);
-                            $roleColor = (($roleHierarchyMap[$currentRole] ?? 0) >= 4 || $currentRole === 'admin')
+                            $roleColor = ($maxRoleWeight >= 4 || $currentRole === 'admin')
                                 ? 'bg-primary-50 text-primary-700 border border-primary-200 dark:bg-primary-900/30 dark:text-primary-300 dark:border-primary-800'
                                 : 'bg-gray-100 text-gray-700 border border-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600';
                         @endphp

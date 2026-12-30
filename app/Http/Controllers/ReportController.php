@@ -120,6 +120,18 @@ class ReportController extends Controller
     public function finance(Request $request)
     {
         $currentYear = (int) $request->get('year', now()->year);
+        if ($currentYear < 2000 || $currentYear > 2100) {
+            $currentYear = (int) now()->year;
+        }
+
+        $availableYears = \App\Models\Budget::query()
+            ->select('fiscal_year')
+            ->distinct()
+            ->pluck('fiscal_year')
+            ->merge(range(now()->year - 3, now()->year))
+            ->unique()
+            ->sortDesc()
+            ->values();
 
         // Budget summary (from Budget model — same source as Finance Dashboard)
         $budgets = \App\Models\Budget::where('fiscal_year', $currentYear)->get();
@@ -209,6 +221,7 @@ class ReportController extends Controller
             'loanStats',
             'budgetUsage',
             'currentYear',
+            'availableYears',
             'bpdOverview'
         ));
     }

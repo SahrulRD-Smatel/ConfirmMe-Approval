@@ -33,12 +33,14 @@
                             <label class="mb-1.5 block text-xs font-bold uppercase tracking-[0.1em] text-gray-600 dark:text-gray-300">{{ __('Nama Budget') }} <span class="text-danger-500">*</span></label>
                             <input type="text" name="name" value="{{ old('name', $budget->name ?? '') }}" required
                                 class="block h-11 w-full rounded-xl border-gray-300 text-sm shadow-sm focus:border-primary-500 focus:ring-primary-500/20 dark:border-gray-600 dark:bg-gray-700 dark:text-white">
+                            @error('name')<p class="mt-1.5 text-xs text-danger-600 dark:text-danger-400">{{ $message }}</p>@enderror
                         </div>
 
                         <div>
                             <label class="mb-1.5 block text-xs font-bold uppercase tracking-[0.1em] text-gray-600 dark:text-gray-300">{{ __('Kode') }} <span class="text-danger-500">*</span></label>
                             <input type="text" name="code" value="{{ old('code', $budget->code ?? '') }}" required
                                 class="block h-11 w-full rounded-xl border-gray-300 font-mono text-sm uppercase shadow-sm focus:border-primary-500 focus:ring-primary-500/20 dark:border-gray-600 dark:bg-gray-700 dark:text-white">
+                            @error('code')<p class="mt-1.5 text-xs text-danger-600 dark:text-danger-400">{{ $message }}</p>@enderror
                         </div>
 
                         <div>
@@ -60,6 +62,7 @@
                                     <option value="{{ $budgetDeptValue }}" selected>{{ $budgetDeptValue }} ({{ __('Nonaktif/Legacy') }})</option>
                                 @endif
                             </select>
+                            @error('department')<p class="mt-1.5 text-xs text-danger-600 dark:text-danger-400">{{ $message }}</p>@enderror
                         </div>
                     </div>
                 </x-ui.card>
@@ -74,9 +77,10 @@
                         <div>
                             <label class="mb-1.5 block text-xs font-bold uppercase tracking-[0.1em] text-gray-600 dark:text-gray-300">{{ __('Tahun Fiskal') }} <span class="text-danger-500">*</span></label>
                             <input type="number" name="fiscal_year"
-                                value="{{ old('fiscal_year', $budget->fiscal_year ?? date('Y')) }}" required min="2020"
-                                max="2099"
+                                value="{{ old('fiscal_year', $budget->fiscal_year ?? date('Y')) }}" required min="2000"
+                                max="2100"
                                 class="block h-11 w-full rounded-xl border-gray-300 text-sm shadow-sm focus:border-primary-500 focus:ring-primary-500/20 dark:border-gray-600 dark:bg-gray-700 dark:text-white">
+                            @error('fiscal_year')<p class="mt-1.5 text-xs text-danger-600 dark:text-danger-400">{{ $message }}</p>@enderror
                         </div>
 
                         <div>
@@ -88,11 +92,13 @@
                                     class="currency-input block h-11 w-full rounded-xl border-gray-300 pl-10 pr-3 text-sm font-semibold shadow-sm focus:border-primary-500 focus:ring-primary-500/20 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
                                     inputmode="numeric" required>
                             </div>
+                            @error('total_amount')<p class="mt-1.5 text-xs text-danger-600 dark:text-danger-400">{{ $message }}</p>@enderror
                         </div>
 
                         <div class="sm:col-span-2 flex items-center rounded-xl border border-gray-200/80 bg-gray-50/70 px-4 py-3 dark:border-gray-700/80 dark:bg-gray-800/50">
                             <label class="flex cursor-pointer items-center gap-3">
-                                <input type="checkbox" name="is_active" value="1" {{ old('is_active', $budget->is_active ?? true) ? 'checked' : '' }}
+                                <input type="hidden" name="is_active" value="0">
+                                <input type="checkbox" name="is_active" value="1" {{ old('is_active', $budget->is_active ?? false) ? 'checked' : '' }}
                                     class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500/20">
                                 <span>
                                     <span class="block text-sm font-semibold text-gray-800 dark:text-gray-200">{{ __('Budget Aktif') }}</span>
@@ -116,11 +122,11 @@
                             <div><p class="text-xs font-semibold text-gray-800 dark:text-gray-200">{{ __('Identity') }}</p><p class="mt-0.5 text-[10px] leading-4 text-gray-500">{{ __('Nama, kode, departemen') }}</p></div>
                         </div>
                         <div class="flex items-start gap-3 rounded-xl px-3 py-3">
-                            <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-[10px] font-bold text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">02</span>
+                            <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-[10px] font-bold text-gray-700 dark:bg-gray-700 dark:text-gray-300">02</span>
                             <div><p class="text-xs font-semibold text-gray-800 dark:text-gray-200">{{ __('Allocation') }}</p><p class="mt-0.5 text-[10px] leading-4 text-gray-500">{{ __('Tahun dan total anggaran') }}</p></div>
                         </div>
                         <div class="flex items-start gap-3 rounded-xl px-3 py-3">
-                            <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-success-100 text-[10px] font-bold text-success-700 dark:bg-success-900/40 dark:text-success-300">03</span>
+                            <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-[10px] font-bold text-gray-700 dark:bg-gray-700 dark:text-gray-300">03</span>
                             <div><p class="text-xs font-semibold text-gray-800 dark:text-gray-200">{{ __('Activation') }}</p><p class="mt-0.5 text-[10px] leading-4 text-gray-500">{{ __('Status penggunaan budget') }}</p></div>
                         </div>
                     </div>

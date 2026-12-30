@@ -7,7 +7,16 @@
                 <h1 class="font-display text-2xl font-semibold tracking-tight text-gray-900 dark:text-white">{{ __('Finance Dashboard') }}</h1>
                 <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ __('Overview Keuangan & Approval') }}</p>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+                <form method="GET" action="{{ route('finance.dashboard') }}" class="flex items-center gap-2">
+                    <label for="finance-year" class="sr-only">{{ __('Tahun Fiskal') }}</label>
+                    <select id="finance-year" name="year" onchange="this.form.submit()"
+                        class="h-9 rounded-xl border-gray-300 bg-white py-1 text-sm text-gray-700 focus:border-primary-500 focus:ring-primary-500/20 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200">
+                        @foreach($availableYears as $yearOption)
+                            <option value="{{ $yearOption }}" {{ (int) $currentYear === (int) $yearOption ? 'selected' : '' }}>{{ $yearOption }}</option>
+                        @endforeach
+                    </select>
+                </form>
                 @can('manage-budget')
                 <x-ui.button href="{{ route('finance.budgets.index') }}" variant="secondary" icon="banknotes" size="sm">
                     {{ __('Budget') }}
@@ -28,7 +37,7 @@
         <div class="mb-8 space-y-2">
             @foreach($alerts as $alert)
                 <div
-                    class="flex items-center gap-3 p-4 rounded-xl border {{ $alert['type'] === 'danger' ? 'bg-red-50 border-red-100 text-red-800 dark:bg-red-900/20 dark:border-red-800 dark:text-red-400' : ($alert['type'] === 'warning' ? 'bg-yellow-50 border-yellow-100 text-yellow-800 dark:bg-yellow-900/20 dark:border-yellow-800 dark:text-yellow-400' : 'bg-blue-50 border-blue-100 text-blue-800 dark:bg-blue-900/20 dark:border-blue-800 dark:text-blue-400') }}">
+                    class="flex items-center gap-3 p-4 rounded-xl border {{ $alert['type'] === 'danger' ? 'bg-red-50 border-red-200 text-red-800 dark:bg-red-900/20 dark:border-red-800 dark:text-red-300' : ($alert['type'] === 'warning' ? 'bg-primary-50 border-primary-200 text-primary-800 dark:bg-primary-900/20 dark:border-primary-800 dark:text-primary-300' : 'bg-gray-50 border-gray-200 text-gray-700 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-300') }}">
                     <x-icon name="{{ $alert['icon'] }}" class="w-5 h-5 flex-shrink-0" />
                     <span class="text-sm font-medium">{{ $alert['message'] }}</span>
                 </div>
@@ -38,7 +47,7 @@
 
     {{-- SECTION 1: Financial Health (Budget KPIs) --}}
     <section class="mb-8 animate-fade-in-down">
-        <h2 class="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-4">{{ __('Financial Health (Tahun') }} {{ date('Y') }})</h2>
+        <h2 class="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-4">{{ __('Financial Health (Tahun :year)', ['year' => $currentYear]) }}</h2>
         <div class="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
             {{-- Total Budget --}}
             <div class="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-800">
@@ -67,7 +76,7 @@
                             {{ format_compact_idr($budgetKPIs['committed']) }}
                         </h3>
                     </div>
-                    <div class="p-2.5 bg-blue-50 dark:bg-blue-950/50 rounded-xl text-blue-600 dark:text-blue-400 shrink-0">
+                    <div class="p-2.5 bg-gray-100 dark:bg-gray-700 rounded-xl text-gray-600 dark:text-gray-300 shrink-0">
                         <x-icon name="document-duplicate" class="w-5 h-5" />
                     </div>
                 </div>
@@ -77,7 +86,7 @@
                         <span class="font-bold text-[10px] text-gray-900 dark:text-white">{{ $budgetKPIs['committed_percentage'] }}%</span>
                     </div>
                     <div class="w-full bg-gray-100 dark:bg-gray-700 rounded-full h-1.5 overflow-hidden">
-                        <div class="bg-blue-600 h-1.5 rounded-full" style="width: {{ $budgetKPIs['committed_percentage'] }}%"></div>
+                        <div class="bg-gray-600 dark:bg-gray-300 h-1.5 rounded-full" style="width: {{ min($budgetKPIs['committed_percentage'], 100) }}%"></div>
                     </div>
                 </div>
             </div>
@@ -91,7 +100,7 @@
                             {{ format_compact_idr($budgetKPIs['used']) }}
                         </h3>
                     </div>
-                    <div class="p-2.5 bg-amber-50 dark:bg-amber-950/50 rounded-xl text-amber-600 dark:text-amber-400 shrink-0">
+                    <div class="p-2.5 bg-gray-100 dark:bg-gray-700 rounded-xl text-gray-600 dark:text-gray-300 shrink-0">
                         <x-icon name="arrow-trending-up" class="w-5 h-5" />
                     </div>
                 </div>
@@ -101,7 +110,7 @@
                         <span class="font-bold text-[10px] text-gray-900 dark:text-white">{{ $budgetKPIs['usage_percentage'] }}%</span>
                     </div>
                     <div class="w-full bg-gray-100 dark:bg-gray-700 rounded-full h-1.5 overflow-hidden">
-                        <div class="bg-amber-500 h-1.5 rounded-full" style="width: {{ $budgetKPIs['usage_percentage'] }}%"></div>
+                        <div class="bg-primary-600 h-1.5 rounded-full" style="width: {{ min($budgetKPIs['usage_percentage'], 100) }}%"></div>
                     </div>
                 </div>
             </div>
@@ -115,12 +124,12 @@
                             {{ format_compact_idr($budgetKPIs['remaining']) }}
                         </h3>
                     </div>
-                    <div class="p-2.5 bg-green-50 dark:bg-green-950/50 rounded-xl text-green-600 dark:text-green-400 shrink-0">
+                    <div class="p-2.5 bg-gray-100 dark:bg-gray-700 rounded-xl text-gray-600 dark:text-gray-300 shrink-0">
                         <x-icon name="currency-dollar" class="w-5 h-5" />
                     </div>
                 </div>
                 <div>
-                    <span class="text-xs text-green-600 dark:text-green-400 font-medium">{{ __('Tersedia untuk digunakan') }}</span>
+                    <span class="text-xs text-gray-600 dark:text-gray-400 font-medium">{{ __('Tersedia untuk digunakan') }}</span>
                 </div>
             </div>
         </div>
@@ -164,7 +173,7 @@
                                                     $typeNameMap = ['po' => 'PO', 'po_internal' => 'PO Internal', 'invoice' => 'Invoice', 'loan' => __('Pinjaman'), 'only' => __('Umum')];
                                                 @endphp
                                                 <span
-                                                    class="px-2 py-0.5 text-xs rounded-full {{ $doc->approval_type === 'po' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300' : 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200' }}">
+                                                    class="px-2 py-0.5 text-xs rounded-full {{ $doc->approval_type === 'po' ? 'bg-primary-50 text-primary-700 border border-primary-200 dark:bg-primary-900/30 dark:text-primary-300 dark:border-primary-800' : 'bg-gray-100 text-gray-700 border border-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600' }}">
                                                     {{ $typeNameMap[$effType] ?? strtoupper($effType) }}
                                                 </span>
                                             </td>
@@ -196,7 +205,7 @@
             {{-- Analytics Charts --}}
             <div>
                 <h2 class="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-4">
-                    Analytics</h2>
+                    {{ __('Analytics') }}</h2>
                 <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
                     {{-- Cash Flow --}}
                     <div class="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200/80 dark:border-gray-700/80">
@@ -239,8 +248,9 @@
                                 {{ $invoice->vendor_name }}</div>
                             </div>
                             <div class="text-right">
-                                <div class="font-medium {{ $invoice->isOverdue() ? 'text-red-600' : 'text-gray-700' }}">Rp
-                                    {{ number_format(($invoice->total_amount - $invoice->paid_amount) / 1000000, 1) }}jt</div>
+                                <div class="font-medium {{ $invoice->isOverdue() ? 'text-red-600' : 'text-gray-700 dark:text-gray-300' }}" title="Rp {{ number_format($invoice->total_amount - $invoice->paid_amount, 0, ',', '.') }}">
+                                    {{ format_compact_idr($invoice->total_amount - $invoice->paid_amount) }}
+                                </div>
                                 @if($invoice->isOverdue()) <span class="text-[10px] text-red-500">{{ __('OVERDUE') }}</span> @endif
                             </div>
                         </div>
@@ -256,7 +266,7 @@
             <x-ui.card>
                 <div class="flex justify-between items-center mb-4">
                     <h3 class="font-semibold text-gray-900 dark:text-white">{{ __('Pending Invoice (PO)') }}</h3>
-                    <span class="text-xs font-bold text-blue-600 bg-blue-50 dark:bg-blue-900/30 px-2 py-1 rounded" title="Rp {{ number_format($pendingPOTotal, 0, ',', '.') }}">
+                    <span class="text-xs font-bold text-primary-700 bg-primary-50 border border-primary-200 dark:bg-primary-900/30 dark:text-primary-300 dark:border-primary-800 px-2 py-1 rounded" title="Rp {{ number_format($pendingPOTotal, 0, ',', '.') }}">
                         {{ format_compact_idr($pendingPOTotal) }}
                     </span>
                 </div>
@@ -270,8 +280,9 @@
                                     {{ $po->vendor_name }}</div>
                             </div>
                             <div class="text-right">
-                                <div class="font-medium text-gray-700 dark:text-gray-300">Rp
-                                    {{ number_format($po->total_amount / 1000000, 1) }}jt</div>
+                                <div class="font-medium text-gray-700 dark:text-gray-300" title="Rp {{ number_format($po->total_amount, 0, ',', '.') }}">
+                                    {{ format_compact_idr($po->total_amount) }}
+                                </div>
                             </div>
                         </div>
                     @empty
@@ -521,7 +532,7 @@
                 interaction: { intersect: false, mode: 'index' }
             };
 
-            // Budget vs Actual
+            // Budget vs Actual (flat maroon & neutral palette)
             const budgetCtx = document.getElementById('budgetChart');
             if (budgetCtx) {
                 new Chart(budgetCtx, {
@@ -529,22 +540,17 @@
                     data: {
                         labels: @json($budgetChartData['labels']),
                         datasets: [
-                            { label: @json(__('Total Budget')), data: @json($budgetChartData['budget']), backgroundColor: 'rgba(99, 102, 241, 0.15)', hoverBackgroundColor: 'rgba(99, 102, 241, 0.25)', borderRadius: 6, barPercentage: 0.6 },
-                            { label: @json(__('Terpakai')), data: @json($budgetChartData['used']), backgroundColor: '#6366f1', borderRadius: 6, barPercentage: 0.6 }
+                            { label: @json(__('Total Budget')), data: @json($budgetChartData['budget']), backgroundColor: 'rgba(156, 163, 175, 0.35)', hoverBackgroundColor: 'rgba(156, 163, 175, 0.5)', borderRadius: 4, barPercentage: 0.6 },
+                            { label: @json(__('Terpakai')), data: @json($budgetChartData['used']), backgroundColor: '#991b1b', borderRadius: 4, barPercentage: 0.6 }
                         ]
                     },
                     options: chartOptions
                 });
             }
 
-            // Cash Flow
+            // Cash Flow (flat maroon, no gradient)
             const cashFlowCtx = document.getElementById('cashFlowChart');
             if (cashFlowCtx) {
-                const ctx = cashFlowCtx.getContext('2d');
-                const gradientFill = ctx.createLinearGradient(0, 0, 0, 300);
-                gradientFill.addColorStop(0, 'rgba(14, 165, 233, 0.4)');
-                gradientFill.addColorStop(1, 'rgba(14, 165, 233, 0.0)');
-
                 new Chart(cashFlowCtx, {
                     type: 'line',
                     data: {
@@ -553,12 +559,12 @@
                             {
                                 label: @json(__('Total Pembayaran')),
                                 data: @json($cashFlowData['used']),
-                                borderColor: '#0ea5e9',
-                                backgroundColor: gradientFill,
+                                borderColor: '#991b1b',
+                                backgroundColor: 'rgba(153, 27, 27, 0.08)',
                                 fill: true,
-                                tension: 0.4,
-                                pointRadius: 0,
-                                borderWidth: 3
+                                tension: 0.3,
+                                pointRadius: 2,
+                                borderWidth: 2
                             }
                         ]
                     },
@@ -566,7 +572,7 @@
                 });
             }
 
-            // Distribution
+            // Distribution (flat maroon & neutral grays)
             const distCtx = document.getElementById('distributionChart');
             if (distCtx) {
                 new Chart(distCtx, {
@@ -575,7 +581,7 @@
                         labels: @json($distributionData['labels']),
                         datasets: [{
                             data: @json($distributionData['values']),
-                            backgroundColor: ['#3b82f6', '#10b981', '#f97316', '#8b5cf6', '#ec4899', '#06b6d4'],
+                            backgroundColor: ['#7f1d1d', '#991b1b', '#b91c1c', '#374151', '#6b7280', '#9ca3af', '#d1d5db'],
                             borderWidth: 0
                         }]
                     },

@@ -23,9 +23,9 @@
                 <form method="GET" class="flex items-center gap-2">
                     <select name="year" onchange="this.form.submit()"
                         class="text-sm border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-xl shadow-soft focus:ring-primary-500/20 focus:border-primary-500">
-                        @for($y = now()->year; $y >= now()->year - 3; $y--)
+                        @foreach($availableYears ?? range(now()->year, now()->year - 3) as $y)
                             <option value="{{ $y }}" {{ $currentYear == $y ? 'selected' : '' }}>{{ $y }}</option>
-                        @endfor
+                        @endforeach
                     </select>
                 </form>
                 @php
@@ -239,7 +239,7 @@
         <div class="bg-white dark:bg-gray-800 rounded-xl p-5 border border-gray-200/80 dark:border-gray-700/80 shadow-soft">
             <div class="flex items-center justify-between mb-4">
                 <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ __('Pinjaman Karyawan') }}</h2>
-                @if(feature_active('module_loan') && (auth()->user()->canAny(['manage-budget', 'create-invoice', 'manage-purchasing']) || auth()->user()->hasAnyRole(['finance', 'Manager Finance'])))
+                @if(feature_active('module_loan') && auth()->user()->canAny(['manage-budget', 'create-invoice', 'manage-purchasing']))
                     <x-ui.button href="{{ route('finance.loans.index') }}" variant="secondary" size="xs" icon="arrow-right">
                         {{ __('Kelola') }}
                     </x-ui.button>

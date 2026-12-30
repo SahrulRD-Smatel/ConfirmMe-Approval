@@ -42,13 +42,13 @@
             if($role->name === 'admin') {
                 $icon = 'shield-check';
                 $bgColor = 'bg-primary-50 text-primary-700 dark:bg-primary-950/30 dark:text-primary-400 border border-primary-200 dark:border-primary-800';
-            } elseif(str_starts_with($role->name, 'direktur') || $role->name === 'presiden_direktur') {
+            } elseif(matches_keyword_boundary($role->name, 'direktur') || matches_keyword_boundary($role->name, 'director')) {
                 $icon = 'building-office-2';
-            } elseif($role->name === 'hrd' || $role->name === 'hrd_coordinator') {
+            } elseif(matches_keyword_boundary($role->name, 'hr') || matches_keyword_boundary($role->name, 'hrd') || matches_keyword_boundary($role->name, 'hrga')) {
                 $icon = 'user-group';
-            } elseif($role->name === 'finance' || $role->name === 'purchasing') {
+            } elseif(matches_keyword_boundary($role->name, 'finance') || matches_keyword_boundary($role->name, 'purchasing')) {
                 $icon = 'banknotes';
-            } elseif($role->name === 'manager' || $role->name === 'supervisor') {
+            } elseif(matches_keyword_boundary($role->name, 'manager') || matches_keyword_boundary($role->name, 'supervisor')) {
                 $icon = 'briefcase';
             }
         @endphp
@@ -72,7 +72,7 @@
                         <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
                             <span class="inline-flex items-center gap-1.5"><x-icon name="check-circle" class="h-3.5 w-3.5 text-emerald-500" /><b>{{ count($rolePerms) }}</b> {{ __('Akses') }}</span>
                             <span class="hidden text-gray-300 dark:text-gray-600 sm:inline">•</span>
-                            <span class="inline-flex items-center gap-1.5"><x-icon name="user" class="h-3.5 w-3.5" /><b>{{ $role->users()->count() }}</b> {{ __('Pengguna') }}</span>
+                            <span class="inline-flex items-center gap-1.5"><x-icon name="user" class="h-3.5 w-3.5" /><b>{{ $role->users_count }}</b> {{ __('Pengguna') }}</span>
                         </div>
                     </div>
                 </div>

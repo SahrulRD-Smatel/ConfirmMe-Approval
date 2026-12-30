@@ -39,33 +39,33 @@
                     <x-slot name="content">
                         <x-dropdown-link :href="route('lang.switch', 'id')">
                             <div class="flex items-center justify-between">
-                                <span>🇮🇩 Indonesia</span>
+                                <span class="flex items-center gap-2"><img src="https://flagcdn.com/id.svg" width="16" alt="ID" class="rounded-sm"> Indonesia</span>
                                 @if(app()->getLocale() === 'id')
-                                    <x-icon name="check" class="w-4 h-4 text-green-500" />
+                                    <x-icon name="check" class="w-4 h-4 text-primary-600" />
                                 @endif
                             </div>
                         </x-dropdown-link>
                         <x-dropdown-link :href="route('lang.switch', 'en')">
                             <div class="flex items-center justify-between">
-                                <span>🇺🇸 English</span>
+                                <span class="flex items-center gap-2"><img src="https://flagcdn.com/us.svg" width="16" alt="EN" class="rounded-sm"> English</span>
                                 @if(app()->getLocale() === 'en')
-                                    <x-icon name="check" class="w-4 h-4 text-green-500" />
+                                    <x-icon name="check" class="w-4 h-4 text-primary-600" />
                                 @endif
                             </div>
                         </x-dropdown-link>
                         <x-dropdown-link :href="route('lang.switch', 'zh')">
                             <div class="flex items-center justify-between">
-                                <span>🇨🇳 中文 (Chinese)</span>
+                                <span class="flex items-center gap-2"><img src="https://flagcdn.com/cn.svg" width="16" alt="ZH" class="rounded-sm"> 中文 (Chinese)</span>
                                 @if(app()->getLocale() === 'zh')
-                                    <x-icon name="check" class="w-4 h-4 text-green-500" />
+                                    <x-icon name="check" class="w-4 h-4 text-primary-600" />
                                 @endif
                             </div>
                         </x-dropdown-link>
                         <x-dropdown-link :href="route('lang.switch', 'ja')">
                             <div class="flex items-center justify-between">
-                                <span>🇯🇵 日本語 (Japanese)</span>
+                                <span class="flex items-center gap-2"><img src="https://flagcdn.com/jp.svg" width="16" alt="JA" class="rounded-sm"> 日本語 (Japanese)</span>
                                 @if(app()->getLocale() === 'ja')
-                                    <x-icon name="check" class="w-4 h-4 text-green-500" />
+                                    <x-icon name="check" class="w-4 h-4 text-primary-600" />
                                 @endif
                             </div>
                         </x-dropdown-link>
