@@ -45,4 +45,12 @@ return [
         'max_retries' => (int) env('INTEGRATION_MAX_RETRIES', 5),
     ],
 
+    'db_watch' => [
+        'token' => (string) env('DB_WATCH_TOKEN', ''),
+        'allowed_ips' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('DB_WATCH_ALLOWED_IPS', ''))
+        ))),
+    ],
+
 ];

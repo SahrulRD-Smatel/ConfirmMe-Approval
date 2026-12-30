@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\IntegrationController;
+use App\Http\Controllers\DbWatchController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -23,3 +24,16 @@ Route::prefix('v1/integrations')
         Route::post('/finance/payment-status', [IntegrationController::class, 'paymentStatus'])->name('finance.payment-status');
         Route::post('/hris/employee-sync', [IntegrationController::class, 'employeeSync'])->name('hris.employee-sync');
     });
+
+/*
+|--------------------------------------------------------------------------
+| Internal Read-Only DB Integrity Monitor (v1)
+|--------------------------------------------------------------------------
+|
+| Protected by X-Watch-Token (config: services.db_watch.token) and optional
+| IP allowlist. Returns 404 when unset, mismatched, or blocked.
+|
+*/
+Route::get('/v1/internal/db-watch', DbWatchController::class)
+    ->middleware('throttle:10,1')
+    ->name('api.v1.internal.db-watch');
